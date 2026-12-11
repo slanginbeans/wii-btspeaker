@@ -22,7 +22,7 @@ static int cur_fb;
 static void *fifo;
 static u8 *list;
 static u32 list_len, list_sum;
-unsigned gfx_overwritten;
+unsigned gfx_overwritten, gfx_wild;
 static u8 *font_tex;                    /* 128x256 I8: 16x16 glyphs */
 static GXTexObj font_obj;
 static u8 white_tex[32] ATTRIBUTE_ALIGN(32);
@@ -147,7 +147,9 @@ const char *gfx_end_frame(void)
 	if (!list_len) return "frame too big to record";
 	DCInvalidateRange(list, list_len);
 	list_sum = checksum(list, list_len);
-	int bad = dlcheck(list, (int)list_len, VERTEX_SIZE);
+	unsigned wild;
+	int bad = dlcheck(list, (int)list_len, VERTEX_SIZE, &wild);
+	gfx_wild += wild;
 	GX_CallDispList(list, list_len);
 	if (bad < 0) return NULL;
 	snprintf(problem, sizeof(problem), "bad command %02X at %d of %u", list[bad], bad, (unsigned)list_len);

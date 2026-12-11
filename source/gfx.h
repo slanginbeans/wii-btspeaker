@@ -21,6 +21,7 @@ void gfx_present(void);
 void gfx_begin_frame(void);
 const char *gfx_end_frame(void);
 extern unsigned gfx_overwritten;     /* recordings changed while being drawn */
+extern unsigned gfx_wild;            /* vertices with nonsense positions */
 
 /* Switch to pixel coordinates (no depth test). */
 void gfx_2d(void);

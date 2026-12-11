@@ -255,8 +255,8 @@ int main(void)
 		}
 		report_in -= dt;
 		if (report_in <= 0) {
-			btw_note("drawing %s: slowest frame %u us, bad recordings %u, overwritten %u",
-				visuals[cfg.visual].name, slowest_us, bad_frames, gfx_overwritten);
+			btw_note("drawing %s: slowest frame %u us, bad recordings %u, overwritten %u, wild vertices %u%s",
+				visuals[cfg.visual].name, slowest_us, bad_frames, gfx_overwritten, gfx_wild, demo ? " (demo)" : "");
 			slowest_us = 0;
 			report_in = 5;
 		}

@@ -71,12 +71,17 @@ static void test_dlcheck(void)
 	                         0x10, 0, 1, 0x10, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,  /* XF, two words */
 	                         0x90, 0, 3 };               /* three vertices */
 	int end = 27 + 3 * 24;
-	assert(dlcheck(l, end, 24) == -1);
-	assert(dlcheck(l, 128, 24) == -1);                   /* nop padding */
-	assert(dlcheck(l, end - 1, 24) == 24);               /* cut short */
+	unsigned wild;
+	assert(dlcheck(l, end, 24, &wild) == -1);
+	assert(dlcheck(l, 128, 24, &wild) == -1);                   /* nop padding */
+	assert(dlcheck(l, end - 1, 24, &wild) == 24);               /* cut short */
+	assert(wild == 0);
+	l[27] = 0x7F; l[28] = 0xC0;                          /* first vertex: not a number */
+	l[27 + 24] = 0x49;                                   /* second: very far away */
+	assert(dlcheck(l, end, 24, &wild) == -1 && wild == 2);
 	l[26] = 2;                                           /* count one too small */
 	l[end - 24] = 0x3F;
-	assert(dlcheck(l, end, 24) == end - 24);
+	assert(dlcheck(l, end, 24, &wild) == end - 24);
 }
 
 int main(void)
