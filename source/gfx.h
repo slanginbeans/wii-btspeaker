@@ -54,6 +54,8 @@ static inline void gfx_vtx(float x, float y, float z, rgba_t c)
 	GX_TexCoord2f32(0, 0);
 }
 
+/* a textured rectangle showing the texture up to (s, t) */
+void gfx_image(GXTexObj *texture, float x, float y, float w, float h, float s, float t);
 void gfx_rect(float x, float y, float w, float h, rgba_t top, rgba_t bottom);
 void gfx_line(float x0, float y0, float x1, float y1, float width, rgba_t c);
 /* 8x16 bitmap font. gfx_2d must be active. Returns the width drawn. */

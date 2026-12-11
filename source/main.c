@@ -10,7 +10,9 @@
 #include <sys/stat.h>
 
 #include "analysis.h"
+#include "art.h"
 #include "audio.h"
+#include "bt/cover.h"
 #include "bt_wii.h"
 #include "config.h"
 #include "gfx.h"
@@ -103,7 +105,8 @@ int main(void)
 	float toast_time = 0, pulse = 0, pulse_to = 0, yaw = 0, pitch = 0, zoom = 1, time = 0;
 	int demo = 0, dirty = 0;
 	float save_in = 0;
-	u32 track_serial = 0;
+	u32 track_serial = 0, art_serial = 0;
+	static u8 jpeg[COVER_IMAGE_MAX];
 	unsigned slowest_us = 0;
 	unsigned bad_frames = 0;
 	float report_in = 5;
@@ -210,6 +213,12 @@ int main(void)
 			dirty = 0;
 		}
 		if (sd) btw_save();
+
+		if (info.art_serial != art_serial) {
+			art_serial = info.art_serial;
+			int n = btw_get_art(jpeg, sizeof(jpeg));
+			if (!art_set(jpeg, n)) btw_note("album art: could not decode %d bytes", n);
+		}
 
 		if (info.track_serial != track_serial) {
 			track_serial = info.track_serial;

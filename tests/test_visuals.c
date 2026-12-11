@@ -15,6 +15,8 @@ static guVector now_v[MAX_V], prev_v[MAX_V];
 static int nv, np, expected, got, in_3d;
 /* the camera maths stays off here, so the test sees model positions */
 int gfx_in_3d;
+int art_ready(void) { return 1; }
+void art_draw(float x, float y, float size) {}
 Mtx gfx_camera;
 float gfx_focal, gfx_centre;
 

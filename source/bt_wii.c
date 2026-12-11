@@ -14,6 +14,7 @@
 
 #include "bt_wii.h"
 #include "audio.h"
+#include "bt/cover.h"
 #include "config.h"
 
 #define BT_VID 0x057e
@@ -51,6 +52,8 @@ static char req_name[64], req_pin[17];
 static int req_forget;
 
 static btw_info_t info;     /* guarded by lock */
+static uint8_t art_data[COVER_IMAGE_MAX];   /* guarded by lock */
+static int art_len;
 
 /* at most one tick queued, so ticks can never crowd out a read completion */
 static volatile int tick_pending;
@@ -214,8 +217,20 @@ static void on_track(void *ctx, const char *title, const char *artist)
 	LWP_MutexUnlock(lock);
 }
 
+static void on_cover(void *ctx, const uint8_t *jpeg, int len)
+{
+	if (len < 0 || len > (int)sizeof(art_data)) return;
+	LWP_MutexLock(lock);
+	if (len || art_len) {
+		if (len) memcpy(art_data, jpeg, len);
+		art_len = len;
+		info.art_serial++;
+	}
+	LWP_MutexUnlock(lock);
+}
+
 static const bt_platform_t platform = {
-	send_hci_cmd, send_acl, on_pcm, on_stream, load_key, save_key, on_log, on_track, NULL,
+	send_hci_cmd, send_acl, on_pcm, on_stream, load_key, save_key, on_log, on_track, on_cover, NULL,
 };
 
 /* ---- thread ------------------------------------------------------------- */
@@ -408,6 +423,16 @@ void btw_get_info(btw_info_t *out)
 	LWP_MutexLock(lock);
 	*out = info;
 	LWP_MutexUnlock(lock);
+}
+
+int btw_get_art(uint8_t *out, int size)
+{
+	LWP_MutexLock(lock);
+	int n = art_len;
+	if (n > size) n = -1;
+	else if (n) memcpy(out, art_data, n);
+	LWP_MutexUnlock(lock);
+	return n;
 }
 
 void btw_save(void)

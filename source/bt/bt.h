@@ -31,6 +31,9 @@ typedef struct {
 	void (*log)(void *ctx, const char *msg);
 	/* Track info from AVRCP (raw UTF-8), after bt_set_track_info(1). May be NULL. */
 	void (*track_info)(void *ctx, const char *title, const char *artist);
+	/* Album art for the current song, as a JPEG; len 0 means there is none.
+	 * May be NULL. */
+	void (*cover_art)(void *ctx, const uint8_t *jpeg, int len);
 	void *ctx;
 } bt_platform_t;
 

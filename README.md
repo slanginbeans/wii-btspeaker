@@ -17,6 +17,13 @@ It needs [devkitPro](https://github.com/devkitPro/installer/releases/latest) wit
 "Wii Development", and Git for Windows for the update. `build.bat noupdate` skips
 the update, `build.bat clean` deletes build output.
 
+Album art also needs the JPEG library, from the devkitPro shell:
+`pacman -S ppc-libjpeg-turbo`
+
+The picture shows in the player panel and on the Tape Deck when the phone offers
+it over Bluetooth. If you paired before this was added, forget the Wii on the
+phone, choose "Forget paired phones" on the Wii, and pair again.
+
 ## Use
 
 Pair your phone with **Wii Audio** and press play.

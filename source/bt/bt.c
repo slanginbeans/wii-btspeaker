@@ -10,6 +10,7 @@
  *   Media  RTP + SBC payload parsing, decoding via libsbc
  */
 #include "bt.h"
+#include "cover.h"
 #include "sbc.h"
 
 #include <stdarg.h>
@@ -324,12 +325,22 @@ static void sep_reset(void)
 
 #define PSM_AVCTP 0x0017
 
-enum { ROLE_NONE, ROLE_SDP, ROLE_AVDTP_SIG, ROLE_AVDTP_MEDIA, ROLE_AVCTP, ROLE_SDP_CLIENT };
+enum { ROLE_NONE, ROLE_SDP, ROLE_AVDTP_SIG, ROLE_AVDTP_MEDIA, ROLE_AVCTP, ROLE_SDP_CLIENT, ROLE_COVER };
 
 static void avrcp_on_open(void);
 static void avrcp_reset(void);
 static void l2cap_connect(uint16_t psm, int role);
 static void sdp_query_send(const uint8_t *cont, int cont_len);
+static void avrcp_request_attributes(void);
+
+static const cover_io_t cover_io;
+static char art_handle[COVER_HANDLE_LEN + 1];   /* of the picture last asked for */
+
+static void art_none(void)
+{
+	art_handle[0] = 0;
+	if (plat && plat->cover_art) plat->cover_art(plat->ctx, NULL, 0);
+}
 
 /* answer to our question about the phone's remote control service */
 static struct {
@@ -385,6 +396,7 @@ static const char *role_name(int r)
 	case ROLE_AVDTP_MEDIA: return "AVDTP media";
 	case ROLE_AVCTP: return "AVRCP";
 	case ROLE_SDP_CLIENT: return "SDP query";
+	case ROLE_COVER: return "album art";
 	default: return "?";
 	}
 }
@@ -399,6 +411,9 @@ static void ch_free(l2ch_t *ch)
 		sep.open = false;
 	} else if (ch->role == ROLE_AVCTP) {
 		avrcp_reset();
+	} else if (ch->role == ROLE_COVER) {
+		cover_stop();
+		art_none();
 	}
 	LOG("L2CAP %s channel closed", role_name(ch->role));
 	memset(ch, 0, sizeof(*ch));
@@ -422,22 +437,43 @@ static uint8_t new_ident(void)
 	return id;
 }
 
+/* Retransmission mode option: window, tries, timeouts and largest piece */
+static void put_ertm_option(uint8_t *d, int window, int retransmit_ms, int monitor_ms, int mps)
+{
+	d[0] = 0x04;
+	d[1] = 9;
+	d[2] = 3;                /* enhanced retransmission mode */
+	d[3] = (uint8_t)window;
+	d[4] = 3;                /* how often a frame may be sent */
+	put_le16(d + 5, (uint16_t)retransmit_ms);
+	put_le16(d + 7, (uint16_t)monitor_ms);
+	put_le16(d + 9, (uint16_t)mps);
+}
+
 static void l2cap_send_config_req(l2ch_t *ch)
 {
-	uint8_t d[8];
+	uint8_t d[19];
+	int n = 8;
 	put_le16(d, ch->rcid);
 	put_le16(d + 2, 0);      /* flags */
 	d[4] = 0x01;             /* option: MTU */
 	d[5] = 2;
 	put_le16(d + 6, LOCAL_MTU);
-	l2cap_sig_send(0x04, new_ident(), d, 8);
+	if (ch->role == ROLE_COVER) {
+		put_le16(d + 6, COVER_SDU_MAX);
+		put_ertm_option(d + 8, 3, 0, 0, COVER_MPS);   /* what we can take */
+		n = 19;
+	}
+	l2cap_sig_send(0x04, new_ident(), d, n);
 }
 
 static void ch_check_open(l2ch_t *ch)
 {
 	if (ch->cfg != 3) return;
 	LOG("L2CAP %s channel open (remote MTU %u)", role_name(ch->role), ch->rmtu);
-	if (ch->role == ROLE_AVCTP) {
+	if (ch->role == ROLE_COVER) {
+		cover_start(&cover_io, ch->lcid, ch->rcid, bt_now_ms);
+	} else if (ch->role == ROLE_AVCTP) {
 		avrcp_on_open();
 		if (!query.asked && avrcp.wanted) {
 			query.asked = true;
@@ -546,18 +582,33 @@ static void l2cap_handle_signal(const uint8_t *p, int len)
 				l2cap_sig_send(0x01, ident, rej, 6);
 				break;
 			}
-			int o = 4;
+			int o = 4, mode = 0, window = 1;
 			while (o + 2 <= clen) {
 				uint8_t type = d[o] & 0x7F, olen = d[o + 1];
 				if (o + 2 + olen > clen) break;
 				if (type == 0x01 && olen == 2) ch->rmtu = le16(d + o + 2);
+				if (type == 0x04 && olen == 9) { mode = d[o + 2]; window = d[o + 3]; }
 				o += 2 + olen;
 			}
-			put_le16(r, ch->rcid);
-			put_le16(r + 2, flags & 1); /* echo continuation flag */
-			put_le16(r + 4, 0);         /* success */
-			l2cap_sig_send(0x05, ident, r, 6);
-			if (!(flags & 1)) {
+			uint8_t out[17];
+			int n = 6;
+			bool wrong = ch->role != ROLE_COVER && mode != 0;
+			put_le16(out, ch->rcid);
+			put_le16(out + 2, flags & 1); /* echo continuation flag */
+			put_le16(out + 4, wrong ? 1 : 0);   /* unacceptable, or success */
+			if (ch->role == ROLE_COVER) {
+				put_ertm_option(out + 6, window, 2000, 12000, mode == 3 ? le16(d + 4) : 0);
+				/* repeat their largest piece back, wherever the option was */
+				for (int k = 4; k + 11 <= clen; k += 2 + d[k + 1])
+					if ((d[k] & 0x7F) == 0x04) { put_le16(out + 6 + 9, le16(d + k + 9)); break; }
+				n = 17;
+			} else if (wrong) {
+				memset(out + 6, 0, 11);
+				out[6] = 0x04; out[7] = 9;      /* we do basic mode */
+				n = 17;
+			}
+			l2cap_sig_send(0x05, ident, out, n);
+			if (!(flags & 1) && !wrong) {
 				ch->cfg |= 1;
 				ch_check_open(ch);
 			}
@@ -612,9 +663,10 @@ static void l2cap_handle_signal(const uint8_t *p, int len)
 				put_le16(r + 2, 0);
 				put_le16(r + 4, 48);
 				l2cap_sig_send(0x0B, ident, r, 6);
-			} else if (type == 0x0002) { /* extended features: none */
+			} else if (type == 0x0002) { /* extended features */
 				put_le16(r + 2, 0);
 				memset(r + 4, 0, 4);
+				r[4] = 0x28;             /* retransmission mode, checksum option */
 				l2cap_sig_send(0x0B, ident, r, 8);
 			} else {
 				put_le16(r + 2, 1);      /* not supported */
@@ -1297,12 +1349,14 @@ static void avrcp_register_track_changed(void)
 
 static void avrcp_request_attributes(void)
 {
-	uint8_t p[17];
+	uint8_t p[21];
 	memset(p, 0, 8);                                    /* identifier 0: now playing */
-	p[8] = 2;
+	p[8] = cover_ready() ? 3 : 2;                       /* and the picture's handle */
 	p[9] = 0; p[10] = 0; p[11] = 0; p[12] = AVRCP_ATTR_TITLE;
 	p[13] = 0; p[14] = 0; p[15] = 0; p[16] = AVRCP_ATTR_ARTIST;
-	avrcp_vendor_cmd(AVC_CTYPE_STATUS, AVRCP_PDU_GET_ELEMENT_ATTRS, p, 17);
+	memset(p + 17, 0, 4);
+	p[20] = 8;                                          /* default cover art */
+	avrcp_vendor_cmd(AVC_CTYPE_STATUS, AVRCP_PDU_GET_ELEMENT_ATTRS, p, cover_ready() ? 21 : 17);
 }
 
 static void avrcp_register_play_status(void)
@@ -1324,10 +1378,12 @@ static void avrcp_parse_attributes(const uint8_t *p, int len)
 	if (len < 1) return;
 	int n = p[0], off = 1;
 	avrcp.title[0] = avrcp.artist[0] = 0;   /* never mix fields from different tracks */
+	char handle[COVER_HANDLE_LEN + 1] = "";
 	for (int i = 0; i < n && off + 8 <= len; i++) {
 		uint32_t id = be32(p + off);
 		int vlen = be16(p + off + 6);
 		const uint8_t *v = p + off + 8;
+		if (id == 8 && vlen == COVER_HANDLE_LEN && off + 8 + vlen <= len) memcpy(handle, v, COVER_HANDLE_LEN);
 		int avail = len - off - 8;
 		if (vlen > avail) vlen = avail;                  /* truncated (fragmented) response */
 		char *dst = id == AVRCP_ATTR_TITLE ? avrcp.title : id == AVRCP_ATTR_ARTIST ? avrcp.artist : NULL;
@@ -1345,6 +1401,13 @@ static void avrcp_parse_attributes(const uint8_t *p, int len)
 		LOG("Now playing: %s - %s", ar, t);
 	}
 	if (plat->track_info) plat->track_info(plat->ctx, avrcp.title, avrcp.artist);
+	if (cover_ready() && strcmp(handle, art_handle)) {
+		art_none();
+		if (handle[0]) {
+			memcpy(art_handle, handle, sizeof(art_handle));
+			cover_request(handle, bt_now_ms);
+		}
+	}
 }
 
 static void avctp_handle(l2ch_t *ch, const uint8_t *p, int len)
@@ -1541,6 +1604,8 @@ static void sdp_query_response(l2ch_t *ch, const uint8_t *p, int len)
 		st.avrcp_version & 0xFF, st.avrcp_features);
 	if (st.cover_art_psm) LOG("Album art check: phone OFFERS cover art on PSM 0x%04X", st.cover_art_psm);
 	else LOG("Album art check: phone does not list a cover art service");
+	if (st.cover_art_psm && plat->cover_art && !ch_by_role(ROLE_COVER))
+		l2cap_connect(st.cover_art_psm, ROLE_COVER);
 	sdp_query_done(ch);
 }
 
@@ -1632,11 +1697,29 @@ static void l2cap_dispatch(uint16_t cid, const uint8_t *p, int len)
 	switch (ch->role) {
 	case ROLE_SDP: sdp_handle(ch, p, len); break;
 	case ROLE_SDP_CLIENT: sdp_query_response(ch, p, len); break;
+	case ROLE_COVER: cover_receive(p, len, bt_now_ms); break;
 	case ROLE_AVDTP_SIG: avdtp_handle(ch, p, len); break;
 	case ROLE_AVDTP_MEDIA: media_handle(p, len); break;
 	case ROLE_AVCTP: avctp_handle(ch, p, len); break;
 	}
 }
+
+static void art_send(void *ctx, const uint8_t *data, int len)
+{
+	l2ch_t *ch = ch_by_role(ROLE_COVER);
+	if (ch) l2cap_send(ch->rcid, data, len);
+}
+
+static void art_connected(void *ctx) { avrcp_request_attributes(); }
+
+static void art_image(void *ctx, const uint8_t *jpeg, int len)
+{
+	if (plat && plat->cover_art) plat->cover_art(plat->ctx, jpeg, len);
+}
+
+static void art_log(void *ctx, const char *msg) { LOG("%s", msg); }
+
+static const cover_io_t cover_io = { art_send, art_connected, art_image, art_log, NULL };
 
 void bt_handle_acl(const uint8_t *buf, int len)
 {
@@ -1679,6 +1762,8 @@ static void connection_reset(void)
 {
 	sep_reset();
 	avrcp_reset();
+	cover_stop();
+	art_none();
 	avrcp.attempted = false;
 	query.asked = false;
 	st.art_checked = 0;
@@ -2061,6 +2146,7 @@ void bt_set_track_info(int enabled)
 void bt_poll(uint32_t now_ms)
 {
 	bt_now_ms = now_ms;
+	cover_poll(now_ms);
 	/* Most phones open AVRCP themselves right after A2DP. If one doesn't within
 	 * 2 s of configuring the stream, open it from our side. */
 	if (avrcp.wanted && conn.active && sep.configured && !avrcp.attempted &&

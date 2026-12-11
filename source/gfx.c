@@ -240,6 +240,21 @@ void gfx_model(float yaw, float pitch)
 	camera_rotate(gfx_camera, view, yaw, pitch);
 }
 
+void gfx_image(GXTexObj *texture, float x, float y, float w, float h, float s, float t)
+{
+	const float xs[4] = { x, x + w, x + w, x }, ys[4] = { y, y, y + h, y + h };
+	const float us[4] = { 0, s, s, 0 }, vs[4] = { 0, 0, t, t };
+	GX_LoadTexObj(texture, GX_TEXMAP0);
+	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+	for (int i = 0; i < 4; i++) {
+		GX_Position3f32(xs[i], ys[i], 0);
+		GX_Color1u32(0xFFFFFFFF);
+		GX_TexCoord2f32(us[i], vs[i]);
+	}
+	GX_End();
+	GX_LoadTexObj(&white_obj, GX_TEXMAP0);
+}
+
 void gfx_rect(float x, float y, float w, float h, rgba_t top, rgba_t bottom)
 {
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);

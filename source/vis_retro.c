@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdio.h>
 
+#include "art.h"
 #include "visuals.h"
 
 #define PI 3.14159265f
@@ -70,11 +71,20 @@ void draw_tape_deck(const scene_t *s)
 	gfx_rect(x + 14, y + 66, 312, 10, t->low, t->low);
 	gfx_rect(x + 14, y + 76, 312, 10, t->high, t->high);
 
+	/* with album art, the picture takes the left of the label */
+	int fit = 34;
+	float text_x = cx;
+	if (art_ready()) {
+		gfx_rect(x + 18, y + 14, 56, 56, 0xFFFFFFFF, 0xFFFFFFFF);
+		art_draw(x + 20, y + 16, 52);
+		fit = 28;
+		text_x = cx + 34;
+	}
 	char line[36];
-	snprintf(line, sizeof(line), "%.34s", s->title && s->title[0] ? s->title : "MIXTAPE VOL. 1");
-	gfx_text(cx - gfx_text_width(1, line) * 0.5f, y + 20, 1, 0x101018FF, line);
-	snprintf(line, sizeof(line), "%.34s", s->artist && s->artist[0] ? s->artist : "side A");
-	gfx_text(cx - gfx_text_width(1, line) * 0.5f, y + 42, 1, 0x303040FF, line);
+	snprintf(line, sizeof(line), "%.*s", fit, s->title && s->title[0] ? s->title : "MIXTAPE VOL. 1");
+	gfx_text(text_x - gfx_text_width(1, line) * 0.5f, y + 20, 1, 0x101018FF, line);
+	snprintf(line, sizeof(line), "%.*s", fit, s->artist && s->artist[0] ? s->artist : "side A");
+	gfx_text(text_x - gfx_text_width(1, line) * 0.5f, y + 42, 1, 0x303040FF, line);
 
 	gfx_rect(x + 60, y + 88, 220, 68, 0x14161CFF, 0x282C34FF);
 	reel(x + 106, y + 122, turn, 46 - wound * 18);
