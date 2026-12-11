@@ -1402,10 +1402,12 @@ static void avrcp_parse_attributes(const uint8_t *p, int len)
 	}
 	if (plat->track_info) plat->track_info(plat->ctx, avrcp.title, avrcp.artist);
 	if (cover_ready() && strcmp(handle, art_handle)) {
-		art_none();
 		if (handle[0]) {
+			/* the old picture stays up until the new one arrives */
 			memcpy(art_handle, handle, sizeof(art_handle));
 			cover_request(handle, bt_now_ms);
+		} else {
+			art_none();                 /* this song has no picture */
 		}
 	}
 }

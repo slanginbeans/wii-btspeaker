@@ -27,12 +27,15 @@ int art_set(const unsigned char *jpeg, int len)
 	static errors_t errors;
 	static u8 row[SIDE * 3];
 
-	ready = 0;
-	if (len <= 0) return 1;
+	if (len <= 0) {
+		ready = 0;
+		return 1;
+	}
 	j.err = jpeg_std_error(&errors.base);
 	errors.base.error_exit = give_up;
 	errors.base.output_message = keep_quiet;
 	if (setjmp(errors.out)) {
+		ready = 0;                       /* the pixels are half written */
 		jpeg_destroy_decompress(&j);
 		return 0;
 	}
@@ -49,6 +52,7 @@ int art_set(const unsigned char *jpeg, int len)
 	width = j.output_width;
 	height = j.output_height;
 	if (width < 1 || height < 1 || width > SIDE || height > SIDE || j.output_components != 3) {
+		ready = 0;
 		jpeg_destroy_decompress(&j);
 		return 0;
 	}

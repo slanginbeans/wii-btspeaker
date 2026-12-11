@@ -109,5 +109,10 @@ void draw_album_art(const scene_t *s)
 	float size = s->zoom <= 1 ? resting * s->zoom
 	           : resting + (gfx_w - resting) * (s->zoom - 1) / 0.5f;
 	if (size > gfx_w) size = gfx_w;
-	art_draw((gfx_w - size) * 0.5f, (gfx_h - size) * 0.5f, size);
+	/* the left stick moves it: while smaller than the screen it may hang partly
+	 * off an edge, once bigger it keeps covering the screen */
+	float reach_x = size >= gfx_w ? (size - gfx_w) * 0.5f : (gfx_w - size) * 0.5f + size * 0.25f;
+	float reach_y = size >= gfx_h ? (size - gfx_h) * 0.5f : (gfx_h - size) * 0.5f + size * 0.25f;
+	float dx = s->yaw * reach_x, dy = s->pitch * reach_y;
+	art_draw((gfx_w - size) * 0.5f + dx, (gfx_h - size) * 0.5f + dy, size);
 }

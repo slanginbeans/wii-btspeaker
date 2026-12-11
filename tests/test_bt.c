@@ -231,7 +231,7 @@ static void test_cover_art(int avctp)
 	count = 0;
 	from_phone(avctp, attrs, sizeof(attrs));
 	completed();
-	assert(got_len == 0);                      /* the old picture is dropped */
+	assert(got_len == -1);                     /* the old picture stays until the new one is in */
 	q = our_obex(&len);
 	assert(q && q[0] == 0x83 && q[3] == 0xCB && q[7] == 9 && q[8] == 0x42);
 	assert(!memcmp(q + 11, "x-bt/img-thm", 13) && q[24] == 0x30 && q[28] == '1' && q[40] == '4');
