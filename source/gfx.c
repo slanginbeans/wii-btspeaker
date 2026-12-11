@@ -1,11 +1,16 @@
 #include <malloc.h>
 #include <math.h>
 #include <string.h>
+#include <stdio.h>
 #include <ogc/conf.h>
+
+#include "dlcheck.h"
 
 #include "gfx.h"
 
 #define FIFO_SIZE (512 * 1024)
+#define LIST_SIZE (1024 * 1024)
+#define VERTEX_SIZE 24          /* position, colour, texture coordinate */
 
 extern u8 console_font_8x16[];          /* in libogc */
 
@@ -15,6 +20,9 @@ static GXRModeObj *mode;
 static void *xfb[2];
 static int cur_fb;
 static void *fifo;
+static u8 *list;
+static u32 list_len, list_sum;
+unsigned gfx_overwritten;
 static u8 *font_tex;                    /* 128x256 I8: 16x16 glyphs */
 static GXTexObj font_obj;
 static u8 white_tex[32] ATTRIBUTE_ALIGN(32);
@@ -103,6 +111,7 @@ void gfx_init(void)
 	GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
 	GX_SetAlphaUpdate(GX_TRUE);
 
+	list = memalign(32, LIST_SIZE);
 	build_font();
 	GX_InvalidateTexAll();
 	gfx_2d();
@@ -116,6 +125,35 @@ void gfx_shutdown(void)
 	VIDEO_WaitVSync();
 }
 
+static u32 checksum(const u8 *p, u32 len)
+{
+	const u32 *w = (const u32 *)p;
+	u32 sum = 2166136261u;
+	for (u32 i = 0; i < len / 4; i++) sum = (sum ^ w[i]) * 16777619u;
+	return sum;
+}
+
+void gfx_begin_frame(void)
+{
+	/* no stale cache lines: recording writes memory behind the cache's back */
+	DCInvalidateRange(list, LIST_SIZE);
+	GX_BeginDispList(list, LIST_SIZE);
+}
+
+const char *gfx_end_frame(void)
+{
+	static char problem[64];
+	list_len = GX_EndDispList();
+	if (!list_len) return "frame too big to record";
+	DCInvalidateRange(list, list_len);
+	list_sum = checksum(list, list_len);
+	int bad = dlcheck(list, (int)list_len, VERTEX_SIZE);
+	GX_CallDispList(list, list_len);
+	if (bad < 0) return NULL;
+	snprintf(problem, sizeof(problem), "bad command %02X at %d of %u", list[bad], bad, (unsigned)list_len);
+	return problem;
+}
+
 void gfx_present(void)
 {
 	cur_fb ^= 1;
@@ -123,6 +161,11 @@ void gfx_present(void)
 	GX_SetColorUpdate(GX_TRUE);
 	GX_CopyDisp(xfb[cur_fb], GX_TRUE);
 	GX_DrawDone();
+	if (list_len) {
+		DCInvalidateRange(list, list_len);
+		if (checksum(list, list_len) != list_sum) gfx_overwritten++;
+		list_len = 0;
+	}
 	VIDEO_SetNextFramebuffer(xfb[cur_fb]);
 	VIDEO_Flush();
 	VIDEO_WaitVSync();

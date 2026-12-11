@@ -1,3 +1,4 @@
+#include "dlcheck.h"
 /* Host tests for the parts that do not touch Wii hardware: make -C tests */
 #include <assert.h>
 #include <math.h>
@@ -63,8 +64,24 @@ static void test_config(void)
 	assert(!memcmp(&c, &d, sizeof(c)));
 }
 
+static void test_dlcheck(void)
+{
+	unsigned char l[128] = { 0x61, 1, 2, 3, 4,           /* BP */
+	                         0x08, 0x50, 0, 0, 0, 0,     /* CP */
+	                         0x10, 0, 1, 0x10, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,  /* XF, two words */
+	                         0x90, 0, 3 };               /* three vertices */
+	int end = 27 + 3 * 24;
+	assert(dlcheck(l, end, 24) == -1);
+	assert(dlcheck(l, 128, 24) == -1);                   /* nop padding */
+	assert(dlcheck(l, end - 1, 24) == 24);               /* cut short */
+	l[26] = 2;                                           /* count one too small */
+	l[end - 24] = 0x3F;
+	assert(dlcheck(l, end, 24) == end - 24);
+}
+
 int main(void)
 {
+	test_dlcheck();
 	test_analysis();
 	test_config();
 	puts("app tests passed");

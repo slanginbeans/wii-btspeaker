@@ -105,6 +105,7 @@ int main(void)
 	float save_in = 0;
 	u32 track_serial = 0;
 	unsigned slowest_us = 0;
+	unsigned bad_frames = 0;
 	float report_in = 5;
 
 	gfx_init();
@@ -234,6 +235,7 @@ int main(void)
 		 * milliseconds, well inside the audio and USB buffers. */
 		u32 level = IRQ_Disable();
 		u64 draw_start = gettime();
+		gfx_begin_frame();
 		gfx_2d();
 		gfx_rect(0, 0, gfx_w, gfx_h, scene.theme->bg_top, scene.theme->bg_bottom);
 		visuals[cfg.visual].draw(&scene);
@@ -243,12 +245,18 @@ int main(void)
 			ui_toast(toast, toast_time * 3);
 		}
 		if (menu.open) ui_menu_draw(&menu, &cfg, &info, demo);
+		const char *problem = gfx_end_frame();
 		unsigned draw_us = (unsigned)ticks_to_microsecs(gettime() - draw_start);
 		IRQ_Restore(level);
 		if (draw_us > slowest_us) slowest_us = draw_us;
+		if (problem) {
+			bad_frames++;
+			if (bad_frames <= 20) btw_note("graphics check: %s (%s)", problem, visuals[cfg.visual].name);
+		}
 		report_in -= dt;
 		if (report_in <= 0) {
-			btw_note("drawing %s: slowest frame %u us", visuals[cfg.visual].name, slowest_us);
+			btw_note("drawing %s: slowest frame %u us, bad recordings %u, overwritten %u",
+				visuals[cfg.visual].name, slowest_us, bad_frames, gfx_overwritten);
 			slowest_us = 0;
 			report_in = 5;
 		}

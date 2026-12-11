@@ -15,6 +15,13 @@ void gfx_init(void);
 void gfx_shutdown(void);
 void gfx_present(void);
 
+/* Everything drawn between these two is recorded first, checked, and then
+ * handed to the graphics chip in one piece. gfx_end_frame returns NULL, or a
+ * description of what was wrong with the recording. */
+void gfx_begin_frame(void);
+const char *gfx_end_frame(void);
+extern unsigned gfx_overwritten;     /* recordings changed while being drawn */
+
 /* Switch to pixel coordinates (no depth test). */
 void gfx_2d(void);
 /* Switch to a 3D camera looking at the origin (depth test on). */
