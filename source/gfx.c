@@ -28,6 +28,9 @@ static GXTexObj font_obj;
 static u8 white_tex[32] ATTRIBUTE_ALIGN(32);
 static GXTexObj white_obj;
 static Mtx view;
+int gfx_in_3d;
+Mtx gfx_camera;
+float gfx_focal, gfx_centre;
 
 /* I8 textures are stored in 8x4 texel tiles. */
 static void build_font(void)
@@ -179,7 +182,7 @@ void gfx_additive(int on)
 	if (on) GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
 }
 
-void gfx_2d(void)
+static void screen_matrices(void)
 {
 	Mtx44 proj;
 	Mtx identity;
@@ -188,6 +191,12 @@ void gfx_2d(void)
 	guMtxIdentity(identity);
 	guMtxTransApply(identity, identity, 0, 0, -5);
 	GX_LoadPosMtxImm(identity, GX_PNMTX0);
+}
+
+void gfx_2d(void)
+{
+	gfx_in_3d = 0;
+	screen_matrices();
 	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
 	gfx_additive(0);
 	GX_LoadTexObj(&white_obj, GX_TEXMAP0);
@@ -197,12 +206,14 @@ void gfx_2d(void)
 
 void gfx_3d(float eye_x, float eye_y, float eye_z, float target_y)
 {
-	Mtx44 proj;
 	guVector eye = { eye_x, eye_y, eye_z }, up = { 0, 1, 0 }, at = { 0, target_y, 0 };
-	guPerspective(proj, 55, gfx_w / 480.0f, 0.1f, 100);
-	GX_LoadProjectionMtx(proj, GX_PERSPECTIVE);
+	screen_matrices();
 	guLookAt(view, &eye, &up, &at);
-	GX_LoadPosMtxImm(view, GX_PNMTX0);
+	guMtxCopy(view, gfx_camera);
+	/* 55 degrees from top to bottom */
+	gfx_focal = gfx_h * 0.5f / tanf(55.0f * 3.14159265f / 360.0f);
+	gfx_centre = gfx_w * 0.5f;
+	gfx_in_3d = 1;
 	GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
 	gfx_additive(0);
 	GX_LoadTexObj(&white_obj, GX_TEXMAP0);
@@ -210,12 +221,11 @@ void gfx_3d(float eye_x, float eye_y, float eye_z, float target_y)
 
 void gfx_model(float yaw, float pitch)
 {
-	Mtx ry, rx, m, mv;
+	Mtx ry, rx, m;
 	guMtxRotRad(ry, 'y', yaw);
 	guMtxRotRad(rx, 'x', pitch);
 	guMtxConcat(rx, ry, m);
-	guMtxConcat(view, m, mv);
-	GX_LoadPosMtxImm(mv, GX_PNMTX0);
+	guMtxConcat(view, m, gfx_camera);
 }
 
 void gfx_rect(float x, float y, float w, float h, rgba_t top, rgba_t bottom)

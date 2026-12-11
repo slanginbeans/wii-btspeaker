@@ -13,6 +13,10 @@
 #define MAX_V 60000
 static guVector now_v[MAX_V], prev_v[MAX_V];
 static int nv, np, expected, got, in_3d;
+/* the camera maths stays off here, so the test sees model positions */
+int gfx_in_3d;
+Mtx gfx_camera;
+float gfx_focal, gfx_centre;
 
 void GX_Begin(u8 type, u8 fmt, u16 count) { expected = count; got = 0; }
 void GX_End(void) { assert(got == expected); }

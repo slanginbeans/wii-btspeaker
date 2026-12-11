@@ -31,8 +31,24 @@ void gfx_3d(float eye_x, float eye_y, float eye_z, float target_y);
 void gfx_model(float yaw, float pitch);
 void gfx_additive(int on);      /* glow blending; also stops depth writes */
 
+/* In 3D the processor does the camera maths and hands the graphics chip screen
+ * positions, so 3D and 2D drawing take the same path through the chip. */
+extern int gfx_in_3d;
+extern Mtx gfx_camera;          /* model to camera space */
+extern float gfx_focal, gfx_centre;
+
 static inline void gfx_vtx(float x, float y, float z, rgba_t c)
 {
+	if (gfx_in_3d) {
+		float ex = gfx_camera[0][0] * x + gfx_camera[0][1] * y + gfx_camera[0][2] * z + gfx_camera[0][3];
+		float ey = gfx_camera[1][0] * x + gfx_camera[1][1] * y + gfx_camera[1][2] * z + gfx_camera[1][3];
+		float d = -(gfx_camera[2][0] * x + gfx_camera[2][1] * y + gfx_camera[2][2] * z + gfx_camera[2][3]);
+		if (d < 0.2f) d = 0.2f;                 /* at or behind the camera */
+		float k = gfx_focal / d;
+		x = gfx_centre + ex * k;
+		y = gfx_h * 0.5f - ey * k;
+		z = 4.0f - (d < 100 ? d : 100) * 0.9f;  /* nearer is larger, for the depth test */
+	}
 	GX_Position3f32(x, y, z);
 	GX_Color1u32(c);
 	GX_TexCoord2f32(0, 0);
