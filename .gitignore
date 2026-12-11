@@ -1,0 +1,8 @@
+build/
+dist/
+*.elf
+*.dol
+*.o
+*.d
+*.map
+tests/test_*[!c]

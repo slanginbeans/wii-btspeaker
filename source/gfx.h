@@ -1,0 +1,45 @@
+/* Thin drawing layer over GX. */
+#ifndef GFX_H
+#define GFX_H
+
+#include <gccore.h>
+
+typedef u32 rgba_t;     /* 0xRRGGBBAA */
+
+#define RGBA(r, g, b, a) (((u32)(r) << 24) | ((u32)(g) << 16) | ((u32)(b) << 8) | (u32)(a))
+
+extern int gfx_w;       /* 2D canvas width: 640, or 854 on 16:9 */
+#define gfx_h 480
+
+void gfx_init(void);
+void gfx_shutdown(void);
+void gfx_present(void);
+
+/* Switch to pixel coordinates (no depth test). */
+void gfx_2d(void);
+/* Switch to a 3D camera looking at the origin (depth test on). */
+void gfx_3d(float eye_x, float eye_y, float eye_z, float target_y);
+/* Rotation (radians) applied to what is drawn next in 3D. */
+void gfx_model(float yaw, float pitch);
+void gfx_additive(int on);      /* glow blending; also stops depth writes */
+
+static inline void gfx_vtx(float x, float y, float z, rgba_t c)
+{
+	GX_Position3f32(x, y, z);
+	GX_Color1u32(c);
+	GX_TexCoord2f32(0, 0);
+}
+
+void gfx_rect(float x, float y, float w, float h, rgba_t top, rgba_t bottom);
+void gfx_line(float x0, float y0, float x1, float y1, float width, rgba_t c);
+/* 8x16 bitmap font. gfx_2d must be active. Returns the width drawn. */
+float gfx_text(float x, float y, float scale, rgba_t c, const char *s);
+float gfx_text_width(float scale, const char *s);
+/* Clip drawing to a canvas rectangle; gfx_unclip restores. */
+void gfx_clip(float x, float y, float w, float h);
+void gfx_unclip(void);
+
+rgba_t gfx_mix(rgba_t a, rgba_t b, float t);
+rgba_t gfx_alpha(rgba_t c, float a);
+
+#endif

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Wii Visualizer</name>
+  <coder>slanginbeans</coder>
+  <version>0.1</version>
+  <short_description>Bluetooth music player with visuals</short_description>
+  <long_description>Pair your phone with "Wii Audio", play music and watch it. Use a GameCube controller.</long_description>
+</app>

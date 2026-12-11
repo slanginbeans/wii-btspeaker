@@ -1,0 +1,26 @@
+/* Runs the Bluetooth stack on the Wii's own Bluetooth module, in its own thread. */
+#ifndef BT_WII_H
+#define BT_WII_H
+
+#include <stdint.h>
+#include "bt/bt.h"
+
+typedef struct {
+	bt_status_t bt;
+	char title[96];     /* printable ASCII, empty if unknown */
+	char artist[64];
+	uint32_t track_serial;  /* bumps when title or artist changes */
+	int usb_ok;             /* 0: the Bluetooth module could not be opened */
+	char last_log[128];
+} btw_info_t;
+
+int  btw_init(const char *name, const char *pin);
+void btw_shutdown(void);
+void btw_media(bt_media_button_t button);
+/* New name or PIN: drops the phone and restarts the stack. A new PIN forgets pairings. */
+void btw_restart(const char *name, const char *pin, int forget_keys);
+void btw_get_info(btw_info_t *out);
+/* Writes pairing keys if they changed. Call from the main thread only. */
+void btw_save(void);
+
+#endif
