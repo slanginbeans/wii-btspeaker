@@ -103,7 +103,7 @@ int main(void)
 	menu_t menu = { 0 };
 	char toast[64] = "";
 	float toast_time = 0, pulse = 0, pulse_to = 0, yaw = 0, pitch = 0, zoom = 1, time = 0;
-	int demo = 0, dirty = 0;
+	int demo = 0, dirty = 0, locked = 0;
 	float save_in = 0;
 	u32 track_serial = 0, art_serial = 0;
 	static u8 jpeg[COVER_IMAGE_MAX];
@@ -190,13 +190,22 @@ int main(void)
 			if (d & PAD_BUTTON_Y) { pulse_to = 1; burst = 1; }
 			if (d & PAD_TRIGGER_Z) cfg.hud = !cfg.hud;
 
-			/* sticks: the view springs back to centre when released */
-			float k = 1 - expf(-dt * 6);
-			yaw += (in.sx - yaw) * k;
-			pitch += (-in.sy - pitch) * k;
-			zoom *= expf(in.cy * dt * 1.2f);
-			if (zoom < 0.6f) zoom = 0.6f;
-			if (zoom > 1.5f) zoom = 1.5f;        /* closer puts the camera inside the shapes */
+			if (d & PAD_BUTTON_B) {
+				locked = !locked;
+				snprintf(toast, sizeof(toast), locked ? "CAMERA LOCKED" : "CAMERA UNLOCKED");
+				toast_time = 1.5f;
+			}
+
+			/* sticks: the view springs back to centre when released, unless
+			 * it is locked, which holds it exactly where it was */
+			if (!locked) {
+				float k = 1 - expf(-dt * 6);
+				yaw += (in.sx - yaw) * k;
+				pitch += (-in.sy - pitch) * k;
+				zoom *= expf(in.cy * dt * 1.2f);
+				if (zoom < 0.6f) zoom = 0.6f;
+				if (zoom > 1.5f) zoom = 1.5f;        /* closer puts the camera inside the shapes */
+			}
 		}
 		audio_set_volume(cfg.volume);
 

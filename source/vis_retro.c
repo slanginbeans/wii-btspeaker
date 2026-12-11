@@ -94,3 +94,21 @@ void draw_tape_deck(const scene_t *s)
 	gfx_rect(x + 60, y + 170, 220, 30, 0x383C46FF, 0x2A2D35FF);
 	for (int i = 0; i < 4; i++) disc(x + 100 + i * 47, y + 184, 6, 0x08080AFF, 0x08080AFF);
 }
+
+/* just the cover, as large as fits above the player panel; C-stick resizes */
+void draw_album_art(const scene_t *s)
+{
+	gfx_2d();
+	if (!art_ready()) {
+		const char *text = "NO ALBUM ART";
+		gfx_text(gfx_w * 0.5f - gfx_text_width(2, text) * 0.5f, 180, 2, s->theme->accent, text);
+		return;
+	}
+	float size = 320 * s->zoom;
+	if (size > 460) size = 460;
+	/* shrink rather than slide under the panel */
+	float top = 182 - size * 0.5f;
+	if (top < 10) top = 10;
+	if (top + size > 358) size = 358 - top;
+	art_draw((gfx_w - size) * 0.5f, top, size);
+}

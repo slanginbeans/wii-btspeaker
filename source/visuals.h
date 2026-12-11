@@ -48,5 +48,6 @@ void draw_particles(const scene_t *s);
 void draw_ribbons(const scene_t *s);
 void draw_starfield(const scene_t *s);
 void draw_tape_deck(const scene_t *s);
+void draw_album_art(const scene_t *s);
 
 #endif

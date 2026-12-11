@@ -11,5 +11,6 @@ const visual_t visuals[] = {
 	{ "Ribbons",       draw_ribbons },
 	{ "Starfield Warp", draw_starfield },
 	{ "Tape Deck",     draw_tape_deck },
+	{ "Album Art",     draw_album_art },
 };
 const int visual_count = sizeof(visuals) / sizeof(visuals[0]);

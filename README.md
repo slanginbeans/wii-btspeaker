@@ -36,6 +36,7 @@ Pair your phone with **Wii Audio** and press play.
 | D-pad up / down | volume |
 | Control stick | rotate / tilt the view |
 | C-stick up / down | zoom |
+| B | lock / unlock the camera where it is |
 | X | color theme |
 | Y | effect burst |
 | Z | show / hide the player panel |
@@ -45,7 +46,7 @@ Any of the four ports works. Wii Remotes can't be used, because the Bluetooth
 chip is busy receiving audio.
 
 Visualizers: Oscilloscope, Spectrum Bars, Radial Burst, Liquid Orb, Terrain,
-Tunnel, Particle Storm, Ribbons, Starfield Warp, Tape Deck. **Demo signal** in the settings menu animates
+Tunnel, Particle Storm, Ribbons, Starfield Warp, Tape Deck, Album Art. **Demo signal** in the settings menu animates
 them without a phone (silently).
 
 ## Things to check on the first run

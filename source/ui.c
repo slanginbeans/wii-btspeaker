@@ -45,7 +45,8 @@ void ui_panel(const config_t *cfg, const btw_info_t *info, const analysis_t *a, 
 	float margin = 36, w = gfx_w - margin * 2, y = 368;
 
 	gfx_2d();
-	if (art_ready()) {
+	/* not when the picture is already the main view */
+	if (art_ready() && visuals[cfg->visual].draw != draw_album_art) {
 		bevel(margin, y - 100, 96, 96, 0);
 		art_draw(margin + 4, y - 96, 88);
 	}
