@@ -19,6 +19,8 @@ void btw_shutdown(void);
 void btw_media(bt_media_button_t button);
 /* New name or PIN: drops the phone and restarts the stack. A new PIN forgets pairings. */
 void btw_restart(const char *name, const char *pin, int forget_keys);
+/* Adds a line to log.txt. */
+void btw_note(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void btw_get_info(btw_info_t *out);
 /* Writes new log lines, and pairing keys if they changed. Call from the main thread only. */
 void btw_save(void);

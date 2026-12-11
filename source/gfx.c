@@ -68,6 +68,9 @@ void gfx_init(void)
 
 	fifo = memalign(32, FIFO_SIZE);
 	memset(fifo, 0, FIFO_SIZE);
+	/* the graphics chip reads this memory directly: no zeros may be left in the
+	 * CPU cache to be written back over commands later */
+	DCFlushRange(fifo, FIFO_SIZE);
 	GX_Init(fifo, FIFO_SIZE);
 	GX_SetCopyClear((GXColor){ 0, 0, 0, 255 }, GX_MAX_Z24);
 

@@ -2,6 +2,7 @@
 #include <fat.h>
 #include <gccore.h>
 #include <math.h>
+#include <ogc/irq.h>
 #include <ogc/lwp_watchdog.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,6 +104,8 @@ int main(void)
 	int demo = 0, dirty = 0;
 	float save_in = 0;
 	u32 track_serial = 0;
+	unsigned slowest_us = 0;
+	float report_in = 5;
 
 	gfx_init();
 	PAD_Init();
@@ -225,6 +228,11 @@ int main(void)
 			.a = &analysis, .theme = &themes[cfg.theme], .time = time, .dt = dt,
 			.yaw = yaw, .pitch = pitch, .zoom = zoom, .pulse = pulse, .burst = burst,
 		};
+		/* Send the frame's drawing commands without interrupts, so no other
+		 * thread or handler can run in the middle of them. It lasts a few
+		 * milliseconds, well inside the audio and USB buffers. */
+		u32 level = IRQ_Disable();
+		u64 draw_start = gettime();
 		gfx_2d();
 		gfx_rect(0, 0, gfx_w, gfx_h, scene.theme->bg_top, scene.theme->bg_bottom);
 		visuals[cfg.visual].draw(&scene);
@@ -234,6 +242,15 @@ int main(void)
 			ui_toast(toast, toast_time * 3);
 		}
 		if (menu.open) ui_menu_draw(&menu, &cfg, &info, demo);
+		unsigned draw_us = (unsigned)ticks_to_microsecs(gettime() - draw_start);
+		IRQ_Restore(level);
+		if (draw_us > slowest_us) slowest_us = draw_us;
+		report_in -= dt;
+		if (report_in <= 0) {
+			btw_note("drawing %s: slowest frame %u us", visuals[cfg.visual].name, slowest_us);
+			slowest_us = 0;
+			report_in = 5;
+		}
 		gfx_present();
 	}
 

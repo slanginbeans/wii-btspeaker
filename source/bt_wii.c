@@ -88,6 +88,16 @@ static void note(const char *fmt, ...)
 	LWP_MutexUnlock(lock);
 }
 
+void btw_note(const char *fmt, ...)
+{
+	char line[LOG_WIDTH];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(line, sizeof(line), fmt, ap);
+	va_end(ap);
+	note("%s", line);
+}
+
 /* the first few failures of each kind, so a repeating one cannot flood the log */
 static void usb_failed(const char *what, s32 code)
 {
