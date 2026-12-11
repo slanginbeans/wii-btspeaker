@@ -15,11 +15,11 @@ static float scroll;
 
 static void advance(const scene_t *s)
 {
-	scroll += s->dt * 22;                /* rows per second */
+	scroll += s->dt * 14;                /* rows per second */
 	while (scroll >= 1) {
 		scroll -= 1;
 		head = (head + 1) % ROWS;
-		for (int i = 0; i < COLS; i++) history[head][i] = s->a->bands[i];
+		for (int i = 0; i < COLS; i++) history[head][i] = s->a->soft_bands[i];
 		beats[head] = s->a->beat;
 	}
 }
@@ -33,10 +33,11 @@ static void terrain_vtx(const scene_t *s, int age, int c, int wire)
 	int band = c < COLS ? COLS - 1 - c : c - COLS;
 	float h = history[row(age)][band];
 	float x = (c - COLS + 0.5f) * 0.14f;
-	float z = -7.5f + (ROWS - 1 - age + scroll) * 0.25f;
+	/* rows are born far away and travel toward the camera */
+	float z = -7.5f + (age + scroll) * 0.25f;
 	float y = h * h * (1.3f + s->pulse) - 0.9f + (wire ? 0.01f : 0);
-	float fade = 1 - (float)(ROWS - 1 - age) / ROWS;
-	fade = 1 - fade * fade * 0.9f;       /* far rows (just born) are dim */
+	float far = (float)(ROWS - 1 - age) / ROWS;
+	float fade = 1 - far * far * 0.9f;   /* far rows (just born) are dim */
 	rgba_t colr = gfx_mix(s->theme->low, s->theme->high, h * 1.3f);
 	if (wire) colr = gfx_mix(colr, s->theme->accent, beats[row(age)] * 0.7f);
 	else colr = gfx_mix(0x000000FF, colr, 0.15f + h * 0.4f);
@@ -46,7 +47,6 @@ static void terrain_vtx(const scene_t *s, int age, int c, int wire)
 void draw_terrain(const scene_t *s)
 {
 	advance(s);
-	/* newest rows appear in the distance and travel toward the camera */
 	gfx_3d(s->yaw * 3, 0.9f + s->pitch * 1.2f, 4.2f / s->zoom, -0.5f);
 
 	for (int age = 0; age < ROWS - 1; age++) {
@@ -74,7 +74,7 @@ static void tunnel_vtx(const scene_t *s, int age, int k, float shade, int wire)
 	float h = history[row(age)][band];
 	float depth = (age + scroll);                      /* newest ring is nearest */
 	float z = 1.5f - depth * 0.45f;
-	float ang = k * 2 * PI / SEGS + depth * 0.05f * (1 + s->pulse * 3) + s->time * 0.2f;
+	float ang = k * 2 * PI / SEGS + depth * 0.05f + s->time * 0.2f;
 	float r = 1.7f - h * h * 0.9f + sinf(depth * 0.3f + s->time) * 0.12f;
 	float bend_x = sinf(s->time * 0.5f + depth * 0.12f) * depth * 0.03f - s->yaw * depth * 0.08f;
 	float bend_y = cosf(s->time * 0.4f + depth * 0.1f) * depth * 0.02f + s->pitch * depth * 0.08f;

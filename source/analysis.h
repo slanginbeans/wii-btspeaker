@@ -16,6 +16,9 @@ typedef struct {
 	float level;             /* 0..1 overall loudness */
 	float beat;              /* jumps to 1 on a bass hit, then decays */
 	int   onset;             /* 1 only in the frame a beat starts */
+	/* gentler copies for moving geometry, which looks broken if it jumps */
+	float soft_bands[AN_BANDS];
+	float soft_bass, soft_mid, soft_treble, soft_level, soft_beat;
 	/* internal */
 	float bass_avg, bass_prev;
 	float since_beat;

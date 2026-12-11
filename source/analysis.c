@@ -46,6 +46,11 @@ static void fft(float *re, float *im)
 
 static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
+static void ease(float *v, float target, float dt)
+{
+	*v += (target - *v) * (1 - expf(-dt * (target > *v ? 12.0f : 4.0f)));
+}
+
 static float average(const float *v, int from, int to)
 {
 	float s = 0;
@@ -109,6 +114,13 @@ void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt)
 		a->beat = 1;
 		a->since_beat = 0;
 	}
+
+	for (int b = 0; b < AN_BANDS; b++) ease(&a->soft_bands[b], a->bands[b], dt);
+	ease(&a->soft_bass, a->bass, dt);
+	ease(&a->soft_mid, a->mid, dt);
+	ease(&a->soft_treble, a->treble, dt);
+	ease(&a->soft_level, a->level, dt);
+	ease(&a->soft_beat, a->beat, dt);
 
 	/* oscilloscope: start at a rising zero crossing so the wave holds still */
 	int start = 0;

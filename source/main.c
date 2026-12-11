@@ -99,7 +99,7 @@ int main(void)
 	static int16_t samples[AN_SAMPLES];
 	menu_t menu = { 0 };
 	char toast[64] = "";
-	float toast_time = 0, pulse = 0, yaw = 0, pitch = 0, zoom = 1, time = 0;
+	float toast_time = 0, pulse = 0, pulse_to = 0, yaw = 0, pitch = 0, zoom = 1, time = 0;
 	int demo = 0, dirty = 0;
 	float save_in = 0;
 	u32 track_serial = 0;
@@ -180,7 +180,7 @@ int main(void)
 				snprintf(toast, sizeof(toast), "Theme: %s", themes[cfg.theme].name);
 				toast_time = 1.5f;
 			}
-			if (d & PAD_BUTTON_Y) { pulse = 1; burst = 1; }
+			if (d & PAD_BUTTON_Y) { pulse_to = 1; burst = 1; }
 			if (d & PAD_TRIGGER_Z) cfg.hud = !cfg.hud;
 
 			/* sticks: the view springs back to centre when released */
@@ -188,8 +188,8 @@ int main(void)
 			yaw += (in.sx - yaw) * k;
 			pitch += (-in.sy - pitch) * k;
 			zoom *= expf(in.cy * dt * 1.2f);
-			if (zoom < 0.5f) zoom = 0.5f;
-			if (zoom > 2.0f) zoom = 2.0f;
+			if (zoom < 0.6f) zoom = 0.6f;
+			if (zoom > 1.5f) zoom = 1.5f;        /* closer puts the camera inside the shapes */
 		}
 		audio_set_volume(cfg.volume);
 
@@ -217,7 +217,9 @@ int main(void)
 		if (demo) demo_signal(samples, AN_SAMPLES, time);
 		else audio_tap(samples, AN_SAMPLES);
 		analysis_update(&analysis, samples, AUDIO_RATE, dt);
-		pulse *= expf(-dt * 3);
+		/* ramp into the Y effect instead of snapping to it */
+		pulse_to *= expf(-dt * 3);
+		pulse += (pulse_to - pulse) * (1 - expf(-dt * 12));
 
 		scene_t scene = {
 			.a = &analysis, .theme = &themes[cfg.theme], .time = time, .dt = dt,

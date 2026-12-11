@@ -38,19 +38,19 @@ void draw_blob(const scene_t *s)
 
 	const analysis_t *a = s->a;
 	const theme_t *t = s->theme;
-	flow += s->dt * (0.7f + a->mid * 2.5f + s->pulse * 6);
+	flow += s->dt * (0.5f + a->soft_mid * 1.1f + s->pulse * 1.2f);
 
-	float big = 0.12f + a->bass * 0.42f + a->beat * 0.12f;
-	float twist = 0.05f + a->mid * 0.22f;
-	float ripple = a->treble * 0.16f + s->pulse * 0.18f;
+	float big = 0.08f + a->soft_bass * 0.28f + a->soft_beat * 0.08f;
+	float twist = 0.04f + a->soft_mid * 0.13f;
+	float ripple = a->soft_treble * 0.08f + s->pulse * 0.09f;
 
 	for (int i = 0; i <= LATS; i++)
 		for (int j = 0; j <= LONS; j++) {
 			guVector d = dir[i][j];
 			float n = big * sinf(d.x * 2.3f + flow) * sinf(d.y * 2.1f - flow * 0.8f) * sinf(d.z * 2.6f + flow * 0.6f)
 			        + twist * sinf(d.y * 5.0f + d.x * 3.0f + flow * 1.7f)
-			        + ripple * sinf(d.x * 9.0f + flow * 3) * sinf(d.z * 9.0f - flow * 2);
-			float r = 1.0f + a->level * 0.15f + n;
+			        + ripple * sinf(d.x * 9.0f + flow * 1.5f) * sinf(d.z * 9.0f - flow);
+			float r = 1.0f + a->soft_level * 0.12f + n;
 			bump[i][j] = n;
 			pos[i][j] = (guVector){ d.x * r, d.y * r, d.z * r };
 		}
@@ -103,7 +103,7 @@ void draw_blob(const scene_t *s)
 	/* glowing wire shell just outside the surface */
 	gfx_additive(1);
 	for (int i = 3; i < LATS; i += 3) {
-		float k = 1.06f + a->beat * 0.12f;
+		float k = 1.05f + a->soft_beat * 0.05f;
 		GX_Begin(GX_LINESTRIP, GX_VTXFMT0, LONS + 1);
 		for (int j = 0; j <= LONS; j++)
 			gfx_vtx(pos[i][j].x * k, pos[i][j].y * k, pos[i][j].z * k, gfx_alpha(t->accent, 0.15f + a->treble * 0.5f));
