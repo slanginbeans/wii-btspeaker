@@ -94,25 +94,3 @@ void draw_tape_deck(const scene_t *s)
 	gfx_rect(x + 60, y + 170, 220, 30, 0x383C46FF, 0x2A2D35FF);
 	for (int i = 0; i < 4; i++) disc(x + 100 + i * 47, y + 184, 6, 0x08080AFF, 0x08080AFF);
 }
-
-/* just the cover, centred. Unzoomed it leaves a margin all round; zooming in
- * (C-stick) grows it until it covers the whole screen, cropped top and bottom. */
-void draw_album_art(const scene_t *s)
-{
-	gfx_2d();
-	if (!art_ready()) {
-		const char *text = "NO ALBUM ART";
-		gfx_text(gfx_w * 0.5f - gfx_text_width(2, text) * 0.5f, 232, 2, s->theme->accent, text);
-		return;
-	}
-	const float resting = gfx_h - 56;         /* the size at zoom 1 */
-	float size = s->zoom <= 1 ? resting * s->zoom
-	           : resting + (gfx_w - resting) * (s->zoom - 1) / 0.5f;
-	if (size > gfx_w) size = gfx_w;
-	/* the left stick moves it: while smaller than the screen it may hang partly
-	 * off an edge, once bigger it keeps covering the screen */
-	float reach_x = size >= gfx_w ? (size - gfx_w) * 0.5f : (gfx_w - size) * 0.5f + size * 0.25f;
-	float reach_y = size >= gfx_h ? (size - gfx_h) * 0.5f : (gfx_h - size) * 0.5f + size * 0.25f;
-	float dx = s->yaw * reach_x, dy = s->pitch * reach_y;
-	art_draw((gfx_w - size) * 0.5f + dx, (gfx_h - size) * 0.5f + dy, size);
-}

@@ -4,6 +4,7 @@
  */
 #include <math.h>
 
+#include "art.h"
 #include "visuals.h"
 
 #define PI    3.14159265f
@@ -38,6 +39,7 @@ void draw_blob(const scene_t *s)
 
 	const analysis_t *a = s->a;
 	const theme_t *t = s->theme;
+	int use_art = s->art_shapes && art_ready();
 	flow += s->dt * (0.5f + a->soft_mid * 1.1f + s->pulse * 1.2f);
 
 	float big = 0.08f + a->soft_bass * 0.28f + a->soft_beat * 0.08f;
@@ -84,6 +86,8 @@ void draw_blob(const scene_t *s)
 			spec *= spec;
 			spec *= spec;
 			rgba_t base = gfx_mix(t->low, t->high, 0.45f + bump[i][j] * 2.2f);
+			/* with the picture on, only the light shades it: the colors stay its own */
+			if (use_art) base = 0xFFFFFFFF;
 			rgba_t lit = gfx_mix(0x000000FF, base, 0.2f + diff * 0.8f);
 			col[i][j] = gfx_mix(lit, t->accent, spec * 0.8f + a->beat * 0.12f);
 		}
@@ -91,14 +95,21 @@ void draw_blob(const scene_t *s)
 	float dist = 3.8f / s->zoom;
 	gfx_3d(0, 0, dist, 0);
 	gfx_model(s->yaw * 2.5f + s->time * 0.2f, s->pitch * 1.5f);
+	float su = 1, tv = 1;
+	if (use_art) {
+		art_extent(&su, &tv);
+		art_bind();
+	}
 	for (int i = 0; i < LATS; i++) {
 		GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, (LONS + 1) * 2);
 		for (int j = 0; j <= LONS; j++) {
-			gfx_vtx(pos[i][j].x, pos[i][j].y, pos[i][j].z, col[i][j]);
-			gfx_vtx(pos[i + 1][j].x, pos[i + 1][j].y, pos[i + 1][j].z, col[i + 1][j]);
+			float u = su * j / LONS;
+			gfx_vtx_uv(pos[i][j].x, pos[i][j].y, pos[i][j].z, col[i][j], u, tv * i / LATS);
+			gfx_vtx_uv(pos[i + 1][j].x, pos[i + 1][j].y, pos[i + 1][j].z, col[i + 1][j], u, tv * (i + 1) / LATS);
 		}
 		GX_End();
 	}
+	if (use_art) gfx_texture_white();
 
 	/* glowing wire shell just outside the surface */
 	gfx_additive(1);

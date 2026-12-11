@@ -37,7 +37,7 @@ extern int gfx_in_3d;
 extern Mtx gfx_camera;          /* model to camera space */
 extern float gfx_focal, gfx_centre;
 
-static inline void gfx_vtx(float x, float y, float z, rgba_t c)
+static inline void gfx_vtx_uv(float x, float y, float z, rgba_t c, float u, float v)
 {
 	if (gfx_in_3d) {
 		float ex = gfx_camera[0][0] * x + gfx_camera[0][1] * y + gfx_camera[0][2] * z + gfx_camera[0][3];
@@ -51,11 +51,18 @@ static inline void gfx_vtx(float x, float y, float z, rgba_t c)
 	}
 	GX_Position3f32(x, y, z);
 	GX_Color1u32(c);
-	GX_TexCoord2f32(0, 0);
+	GX_TexCoord2f32(u, v);
 }
 
+static inline void gfx_vtx(float x, float y, float z, rgba_t c)
+{
+	gfx_vtx_uv(x, y, z, c, 0, 0);
+}
+
+void gfx_texture_white(void);   /* back to plain colours after drawing with a picture */
+
 /* a textured rectangle showing the texture up to (s, t) */
-void gfx_image(GXTexObj *texture, float x, float y, float w, float h, float s, float t);
+void gfx_image(GXTexObj *texture, float x, float y, float w, float h, float s, float t, rgba_t tint);
 void gfx_rect(float x, float y, float w, float h, rgba_t top, rgba_t bottom);
 void gfx_line(float x0, float y0, float x1, float y1, float width, rgba_t c);
 /* 8x16 bitmap font. gfx_2d must be active. Returns the width drawn. */

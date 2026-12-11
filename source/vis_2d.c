@@ -1,6 +1,7 @@
 /* Waveform, spectrum bars and radial spectrum. The sticks tilt and zoom them. */
 #include <math.h>
 
+#include "art.h"
 #include "visuals.h"
 
 #define PI 3.14159265f
@@ -78,6 +79,10 @@ void draw_radial(const scene_t *s)
 	float spin = s->time * 0.25f;
 
 	gfx_2d();
+	if (s->art_center && art_ready()) {
+		float side = inner * 1.15f;       /* inside the waveform ring */
+		art_draw(cx - side * 0.5f, cy - side * 0.5f, side);
+	}
 	gfx_additive(1);
 	for (int i = 0; i < AN_BANDS * 2; i++) {
 		/* mirrored, so the ring is symmetrical */

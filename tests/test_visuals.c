@@ -17,6 +17,10 @@ static int nv, np, expected, got, in_3d;
 int gfx_in_3d;
 int art_ready(void) { return 1; }
 void art_draw(float x, float y, float size) {}
+void art_draw_tint(float x, float y, float size, unsigned tint) {}
+void art_bind(void) {}
+void art_extent(float *s, float *t) { *s = *t = 0.8f; }
+void gfx_texture_white(void) {}
 Mtx gfx_camera;
 float gfx_focal, gfx_centre;
 
@@ -92,7 +96,7 @@ int main(void)
 			pulse += (pulse_to - pulse) * (1 - expf(-12 / 60.0f));
 			theme_t theme0;
 			theme_get(0, NULL, 0, &theme0);
-			scene_t scene = { .a = &a, .theme = &theme0, .time = time, .dt = 1 / 60.0f, .zoom = 1,
+			scene_t scene = { .art_shapes = 1, .art_center = 1, .a = &a, .theme = &theme0, .time = time, .dt = 1 / 60.0f, .zoom = 1,
 			                  .pulse = pulse, .burst = f % 200 == 0 };
 			nv = 0;
 			visuals[v].draw(&scene);

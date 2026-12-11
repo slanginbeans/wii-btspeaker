@@ -6,7 +6,12 @@
  * frames. Returns 0 if the data could not be decoded. */
 int art_set(const unsigned char *jpeg, int len);
 int art_ready(void);
-/* Draws it as a square in 2D pixel coordinates. */
+/* Draws it as a square in 2D pixel coordinates; the tint multiplies its colors. */
 void art_draw(float x, float y, float size);
+void art_draw_tint(float x, float y, float size, unsigned tint);
+/* For drawing shapes with it: use as the texture, and the largest texture
+ * coordinates it covers. Go back with gfx_texture_white. */
+void art_bind(void);
+void art_extent(float *s, float *t);
 
 #endif

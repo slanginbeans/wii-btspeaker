@@ -29,6 +29,9 @@ typedef struct {
 	int visual;
 	int theme;
 	int hud;          /* player panel shown */
+	int art_backdrop; /* the cover, dimmed, behind any visualizer */
+	int art_shapes;   /* the cover wrapped on the orb, tunnel and terrain */
+	int art_center;   /* the cover inside the Radial Burst ring */
 	custom_t custom;
 } config_t;
 

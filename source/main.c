@@ -212,7 +212,8 @@ int main(void)
 		/* save preferences a moment after the last change, not on every step */
 		if (before.volume != cfg.volume || before.visual != cfg.visual || before.theme != cfg.theme ||
 		    memcmp(&before.custom, &cfg.custom, sizeof(cfg.custom)) ||
-		    before.hud != cfg.hud || strcmp(before.name, cfg.name) || strcmp(before.pin, cfg.pin)) {
+		    before.hud != cfg.hud || before.art_backdrop != cfg.art_backdrop || before.art_shapes != cfg.art_shapes ||
+		    before.art_center != cfg.art_center || strcmp(before.name, cfg.name) || strcmp(before.pin, cfg.pin)) {
 			dirty = 1;
 			save_in = 2;
 		}
@@ -250,6 +251,7 @@ int main(void)
 			.a = &analysis, .theme = &theme, .time = time, .dt = dt,
 			.yaw = yaw, .pitch = pitch, .zoom = zoom, .pulse = pulse, .burst = burst,
 			.title = info.title, .artist = info.artist,
+			.art_shapes = cfg.art_shapes, .art_center = cfg.art_center,
 		};
 		/* Send the frame's drawing commands without interrupts, so no other
 		 * thread or handler can run in the middle of them. It lasts a few
@@ -259,6 +261,11 @@ int main(void)
 		gfx_begin_frame();
 		gfx_2d();
 		gfx_rect(0, 0, gfx_w, gfx_h, scene.theme->bg_top, scene.theme->bg_bottom);
+		if (cfg.art_backdrop && art_ready() && visuals[cfg.visual].draw != draw_album_art) {
+			/* dim, and brighter with the beat; the square fills the screen width */
+			unsigned g = 64 + (unsigned)(analysis.soft_beat * 70);
+			art_draw_tint(0, (gfx_h - gfx_w) * 0.5f, gfx_w, g << 24 | g << 16 | g << 8 | 255);
+		}
 		visuals[cfg.visual].draw(&scene);
 		if (cfg.hud) ui_panel(&cfg, &info, &analysis, time, demo);
 		if (toast_time > 0) {

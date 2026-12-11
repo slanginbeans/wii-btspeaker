@@ -109,6 +109,9 @@ static void test_custom_config(void)
 	config_defaults(&d);
 	config_parse(&d, text);
 	assert(!memcmp(&c.custom, &d.custom, sizeof(c.custom)));
+	assert(c.art_shapes == 1 && c.art_center == 1 && c.art_backdrop == 0);
+	config_parse(&c, "art_backdrop=1\nart_shapes=0\nart_center=7\n");
+	assert(c.art_backdrop == 1 && c.art_shapes == 0 && c.art_center == 1);
 }
 
 int main(void)

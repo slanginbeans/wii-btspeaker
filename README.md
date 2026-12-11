@@ -46,7 +46,9 @@ Any of the four ports works. Wii Remotes can't be used, because the Bluetooth
 chip is busy receiving audio.
 
 Visualizers: Oscilloscope, Spectrum Bars, Radial Burst, Liquid Orb, Terrain,
-Tunnel, Particle Storm, Ribbons, Starfield Warp, Tape Deck, Album Art. **Demo signal** in the settings menu animates
+Tunnel, Particle Storm, Ribbons, Starfield Warp, Tape Deck, Album Art, Album Spin.
+The cover can also go behind any visualizer, on the orb, tunnel and terrain, and
+inside the Radial Burst ring; each is a switch in the Start menu. **Demo signal** in the settings menu animates
 them without a phone (silently).
 
 ## Things to check on the first run

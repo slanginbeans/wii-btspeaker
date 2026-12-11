@@ -80,8 +80,26 @@ int art_set(const unsigned char *jpeg, int len)
 
 int art_ready(void) { return ready; }
 
-void art_draw(float x, float y, float size)
+void art_extent(float *s, float *t)
+{
+	*s = (width - 0.5f) / SIDE;
+	*t = (height - 0.5f) / SIDE;
+}
+
+void art_bind(void)
+{
+	if (ready) GX_LoadTexObj(&texture, GX_TEXMAP0);
+}
+
+void art_draw_tint(float x, float y, float size, unsigned tint)
 {
 	if (!ready) return;
-	gfx_image(&texture, x, y, size, size, (width - 0.5f) / SIDE, (height - 0.5f) / SIDE);
+	float s, t;
+	art_extent(&s, &t);
+	gfx_image(&texture, x, y, size, size, s, t, tint);
+}
+
+void art_draw(float x, float y, float size)
+{
+	art_draw_tint(x, y, size, 0xFFFFFFFF);
 }

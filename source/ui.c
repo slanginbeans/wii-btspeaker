@@ -10,7 +10,7 @@
 #define STEEL     0x4A4E60FF
 #define DARK      0x14161EFF
 
-enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_CUSTOM, ROW_VISUAL, ROW_DEMO, ROW_FORGET, ROW_EXIT, ROW_BACK, ROWS };
+enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_CUSTOM, ROW_VISUAL, ROW_ART_BACK, ROW_ART_SHAPES, ROW_ART_CENTER, ROW_DEMO, ROW_FORGET, ROW_EXIT, ROW_BACK, ROWS };
 enum { CROW_PART, CROW_RED, CROW_GREEN, CROW_BLUE, CROW_BRIGHT, CROW_CONTRAST, CROW_SATURATION,
        CROW_RESET, CROW_BACK, CROWS };
 
@@ -206,6 +206,9 @@ menu_result_t ui_menu_input(menu_t *m, config_t *cfg, int *demo, u32 down)
 		if (m->row == ROW_THEME) cfg->theme = (cfg->theme + step + theme_count) % theme_count;
 		if (m->row == ROW_VISUAL) cfg->visual = (cfg->visual + step + visual_count) % visual_count;
 		if (m->row == ROW_DEMO) *demo = !*demo;
+		if (m->row == ROW_ART_BACK) cfg->art_backdrop = !cfg->art_backdrop;
+		if (m->row == ROW_ART_SHAPES) cfg->art_shapes = !cfg->art_shapes;
+		if (m->row == ROW_ART_CENTER) cfg->art_center = !cfg->art_center;
 	}
 	if (down & PAD_BUTTON_A) {
 		if (m->row == ROW_NAME || m->row == ROW_PIN) {
@@ -239,10 +242,10 @@ static void colours_draw(const menu_t *m, const config_t *cfg)
 	gfx_2d();
 	bevel(x, y, w, 330, 0);
 	gfx_text(x + 12, y + 8, 1.5f, 0xFFFFFFFF, "CUSTOM PALETTE");
-	bevel(x + 8, y + 38, w - 16, CROWS * 28 + 12, 1);
+	bevel(x + 8, y + 38, w - 16, CROWS * 26 + 12, 1);
 	for (int i = 0; i < CROWS; i++) {
-		float ry = y + 46 + i * 28;
-		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 27, 0x2848A0FF, 0x182868FF);
+		float ry = y + 44 + i * 26;
+		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 25, 0x2848A0FF, 0x182868FF);
 		gfx_text(x + 20, ry, 1.5f, LCD_GREEN, labels[i]);
 		char value[16] = "";
 		if (i == CROW_PART) snprintf(value, sizeof(value), "%s", parts[m->part]);
@@ -261,27 +264,30 @@ void ui_menu_draw(const menu_t *m, const config_t *cfg, const btw_info_t *info, 
 {
 	static const char *const labels[ROWS] = {
 		"Bluetooth name", "Bluetooth PIN", "Color palette", "Edit custom palette", "Visualizer",
-		"Demo signal", "Forget paired phones", "Exit to Homebrew Channel", "Back",
+		"Art backdrop", "Art on shapes", "Art in center", "Demo signal", "Forget paired phones", "Exit to Homebrew Channel", "Back",
 	};
 	if (m->colours) {
 		colours_draw(m, cfg);
 		return;
 	}
-	float w = 520, h = 400, x = (gfx_w - w) * 0.5f, y = 32;
+	float w = 520, h = 450, x = (gfx_w - w) * 0.5f, y = 14;
 
 	gfx_2d();
 	bevel(x, y, w, h, 0);
 	gfx_text(x + 12, y + 8, 1.5f, 0xFFFFFFFF, "SETTINGS");
-	bevel(x + 8, y + 38, w - 16, ROWS * 28 + 12, 1);
+	bevel(x + 8, y + 38, w - 16, ROWS * 26 + 12, 1);
 
 	for (int i = 0; i < ROWS; i++) {
-		float ry = y + 46 + i * 28;
-		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 27, 0x2848A0FF, 0x182868FF);
+		float ry = y + 44 + i * 26;
+		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 25, 0x2848A0FF, 0x182868FF);
 		gfx_text(x + 20, ry + 2, 1.5f, LCD_GREEN, labels[i]);
 
 		const char *value = i == ROW_NAME ? cfg->name : i == ROW_PIN ? cfg->pin
 		                  : i == ROW_THEME ? theme_name(cfg->theme) : i == ROW_VISUAL ? visuals[cfg->visual].name
-		                  : i == ROW_DEMO ? (demo ? "On" : "Off") : "";
+		                  : i == ROW_DEMO ? (demo ? "On" : "Off")
+		                  : i == ROW_ART_BACK ? (cfg->art_backdrop ? "On" : "Off")
+		                  : i == ROW_ART_SHAPES ? (cfg->art_shapes ? "On" : "Off")
+		                  : i == ROW_ART_CENTER ? (cfg->art_center ? "On" : "Off") : "";
 		if (m->editing == i) value = m->text;
 		float vx = x + w - 24 - 12 * NAME_MAX_LEN;
 		if (m->editing == i)

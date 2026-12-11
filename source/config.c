@@ -19,6 +19,7 @@ void config_defaults(config_t *c)
 	strcpy(c->pin, "0000");
 	c->volume = 80;
 	c->hud = 1;
+	c->art_shapes = c->art_center = 1;
 	custom_defaults(&c->custom);
 }
 
@@ -45,6 +46,12 @@ static void apply(config_t *c, const char *key, const char *v)
 		c->theme = number(v, 0, 99, c->theme);
 	} else if (!strcmp(key, "hud")) {
 		c->hud = number(v, 0, 1, c->hud);
+	} else if (!strcmp(key, "art_backdrop")) {
+		c->art_backdrop = number(v, 0, 1, c->art_backdrop);
+	} else if (!strcmp(key, "art_shapes")) {
+		c->art_shapes = number(v, 0, 1, c->art_shapes);
+	} else if (!strcmp(key, "art_center")) {
+		c->art_center = number(v, 0, 1, c->art_center);
 	} else if (!strcmp(key, "brightness")) {
 		c->custom.brightness = number(v, -50, 50, c->custom.brightness);
 	} else if (!strcmp(key, "contrast")) {
@@ -80,9 +87,10 @@ void config_parse(config_t *c, const char *text)
 int config_format(const config_t *c, char *out, int size)
 {
 	int n = snprintf(out, size, "name=%s\npin=%s\nvolume=%d\nvisual=%d\ntheme=%d\nhud=%d\n"
-		"brightness=%d\ncontrast=%d\nsaturation=%d\n",
+		"brightness=%d\ncontrast=%d\nsaturation=%d\nart_backdrop=%d\nart_shapes=%d\nart_center=%d\n",
 		c->name, c->pin, c->volume, c->visual, c->theme, c->hud,
-		c->custom.brightness, c->custom.contrast, c->custom.saturation);
+		c->custom.brightness, c->custom.contrast, c->custom.saturation,
+		c->art_backdrop, c->art_shapes, c->art_center);
 	for (int i = 0; i < CUSTOM_PARTS && n < size; i++) {
 		const int *v = c->custom.rgb[i];
 		n += snprintf(out + n, size - n, "color%d=%02X%02X%02X\n", i, v[0], v[1], v[2]);
