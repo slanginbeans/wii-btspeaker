@@ -5,6 +5,7 @@
 #define APP_DIR     "sd:/apps/wiivisualizer"
 #define CONFIG_PATH APP_DIR "/settings.cfg"
 #define KEYS_PATH   APP_DIR "/pairings.bin"
+#define LOG_PATH    APP_DIR "/log.txt"
 
 #define NAME_MAX_LEN 20
 #define PIN_MAX_LEN  8

@@ -26,6 +26,8 @@ static void status_line(const config_t *cfg, const btw_info_t *info, int demo, c
 	if (!info->usb_ok) snprintf(out, size, "BLUETOOTH NOT AVAILABLE - restart the app from the Homebrew Channel");
 	else if (demo) snprintf(out, size, "DEMO SIGNAL - turn it off in the Start menu");
 	else if (info->bt.state == BT_ST_ERROR) snprintf(out, size, "Bluetooth error: %s", info->last_log);
+	else if (info->bt.state == BT_ST_OFF || info->bt.state == BT_ST_INIT)
+		snprintf(out, size, "Starting Bluetooth... if this stays, check log.txt");
 	else if (!info->bt.connected) snprintf(out, size, "Pair your phone with \"%s\"%s%s", cfg->name,
 	                                       strcmp(cfg->pin, "0000") ? "  PIN " : "", strcmp(cfg->pin, "0000") ? cfg->pin : "");
 	else if (info->title[0]) snprintf(out, size, "%s%s%s", info->artist, info->artist[0] ? " - " : "", info->title);

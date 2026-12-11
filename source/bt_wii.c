@@ -8,6 +8,7 @@
 #include <gccore.h>
 #include <ogc/usb.h>
 #include <ogc/lwp_watchdog.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -61,6 +62,39 @@ static key_entry keys[MAX_KEYS];
 static int keys_count;
 static volatile int keys_dirty;
 
+/* ---- log ---------------------------------------------------------------- */
+
+#define LOG_LINES 128
+#define LOG_WIDTH 160
+static char log_ring[LOG_LINES][LOG_WIDTH];
+static volatile unsigned log_w, log_r;   /* written under lock / by the main thread */
+static unsigned events_in, acl_in, cmds_out, usb_errors, log_dropped;
+static u64 started;
+
+static void note(const char *fmt, ...)
+{
+	LWP_MutexLock(lock);
+	if (log_w - log_r < LOG_LINES) {
+		char *dst = log_ring[log_w % LOG_LINES];
+		unsigned ms = (unsigned)ticks_to_millisecs(gettime() - started);
+		int n = snprintf(dst, LOG_WIDTH, "[%u.%03u] ", ms / 1000, ms % 1000);
+		va_list ap;
+		va_start(ap, fmt);
+		vsnprintf(dst + n, LOG_WIDTH - n, fmt, ap);
+		va_end(ap);
+		log_w++;
+	} else {
+		log_dropped++;
+	}
+	LWP_MutexUnlock(lock);
+}
+
+/* the first few failures of each kind, so a repeating one cannot flood the log */
+static void usb_failed(const char *what, s32 code)
+{
+	if (++usb_errors <= 12) note("USB %s failed: %d", what, (int)code);
+}
+
 /* ---- USB ---------------------------------------------------------------- */
 
 static s32 on_event_read(s32 result, void *arg)
@@ -80,26 +114,33 @@ static s32 on_acl_read(s32 result, void *arg)
 
 static void read_event(void)
 {
-	event_pending = USB_ReadIntrMsgAsync(fd, EP_EVENT, EVENT_LEN, event_buf, on_event_read, NULL) >= 0;
+	s32 r = USB_ReadIntrMsgAsync(fd, EP_EVENT, EVENT_LEN, event_buf, on_event_read, NULL);
+	event_pending = r >= 0;
+	if (r < 0) usb_failed("event read start", r);
 }
 
 static void read_acl(int i)
 {
-	acl_pending[i] = USB_ReadBlkMsgAsync(fd, EP_ACL_IN, ACL_LEN, acl_buf[i], on_acl_read, (void *)(intptr_t)i) >= 0;
+	s32 r = USB_ReadBlkMsgAsync(fd, EP_ACL_IN, ACL_LEN, acl_buf[i], on_acl_read, (void *)(intptr_t)i);
+	acl_pending[i] = r >= 0;
+	if (r < 0) usb_failed("data read start", r);
 }
 
 static void send_hci_cmd(void *ctx, const uint8_t *pkt, int len)
 {
 	if (fd < 0 || len > (int)sizeof(cmd_buf)) return;
 	memcpy(cmd_buf, pkt, len);
-	USB_WriteCtrlMsg(fd, 0x20, 0, 0, 0, len, cmd_buf);
+	s32 r = USB_WriteCtrlMsg(fd, 0x20, 0, 0, 0, len, cmd_buf);
+	if (++cmds_out <= 24) note("command %02X%02X sent (%d)", pkt[1], pkt[0], (int)r);
+	if (r < 0) usb_failed("command", r);
 }
 
 static void send_acl(void *ctx, const uint8_t *pkt, int len)
 {
 	if (fd < 0 || len > (int)sizeof(acl_out)) return;
 	memcpy(acl_out, pkt, len);
-	USB_WriteBlkMsg(fd, EP_ACL_OUT, len, acl_out);
+	s32 r = USB_WriteBlkMsg(fd, EP_ACL_OUT, len, acl_out);
+	if (r < 0) usb_failed("data write", r);
 }
 
 /* ---- stack callbacks (BT thread) ---------------------------------------- */
@@ -147,6 +188,7 @@ static void on_log(void *ctx, const char *msg)
 	LWP_MutexLock(lock);
 	snprintf(info.last_log, sizeof(info.last_log), "%s", msg);
 	LWP_MutexUnlock(lock);
+	note("%s", msg);
 }
 
 static void on_track(void *ctx, const char *title, const char *artist)
@@ -182,6 +224,7 @@ static void *bt_thread(void *arg)
 	for (int i = 0; i < BULK_READS; i++) read_acl(i);
 	start_stack();
 
+	u64 beat = gettime();
 	while (running) {
 		mqmsg_t msg;
 		if (!MQ_Receive(queue, &msg, MQ_MSG_BLOCK)) continue;
@@ -190,12 +233,24 @@ static void *bt_thread(void *arg)
 
 		if (token == TOKEN_EVENT) {
 			event_pending = 0;
-			if (event_result >= 2) bt_handle_event(event_buf, event_result);
+			if (event_result >= 2) {
+				if (++events_in <= 24)
+					note("event %02X, %d bytes: %02X %02X %02X %02X", event_buf[0], (int)event_result,
+					     event_buf[2], event_buf[3], event_buf[4], event_buf[5]);
+				bt_handle_event(event_buf, event_result);
+			} else if (event_result < 0) {
+				usb_failed("event read", event_result);
+			}
 			if (event_result >= 0 && running) read_event();   /* errors retry on the next tick */
 		} else if (token >= TOKEN_ACL && token < TOKEN_ACL + BULK_READS) {
 			int i = token - TOKEN_ACL;
 			acl_pending[i] = 0;
-			if (acl_result[i] >= 4) bt_handle_acl(acl_buf[i], acl_result[i]);
+			if (acl_result[i] >= 4) {
+				acl_in++;
+				bt_handle_acl(acl_buf[i], acl_result[i]);
+			} else if (acl_result[i] < 0) {
+				usb_failed("data read", acl_result[i]);
+			}
 			if (acl_result[i] >= 0 && running) read_acl(i);
 		} else if (token == TOKEN_TICK && running) {
 			if (!event_pending) read_event();
@@ -228,6 +283,12 @@ static void *bt_thread(void *arg)
 		}
 		info.bt = st;
 		LWP_MutexUnlock(lock);
+
+		if (diff_msec(beat, gettime()) >= 5000) {
+			beat = gettime();
+			note("state: %s; events %u, data packets %u, commands %u, USB errors %u",
+			     bt_state_name(st.state), events_in, acl_in, cmds_out, usb_errors);
+		}
 	}
 	return NULL;
 }
@@ -256,9 +317,19 @@ int btw_init(const char *name, const char *pin)
 	LWP_MutexInit(&lock, false);
 	info.bt.play_status = -1;
 	load_keys();
+	started = gettime();
+	FILE *f = fopen(LOG_PATH, "w");         /* a fresh log each run */
+	if (f) fclose(f);
+	note("Wii Visualizer built " __DATE__ " " __TIME__ ", IOS%d, %d saved pairing(s)",
+	     (int)IOS_GetVersion(), keys_count);
+	note("name \"%s\"", req_name);
 
-	if (USB_Initialize() < 0) return -1;
-	if (USB_OpenDevice(USB_OH1_DEVICE_ID, BT_VID, BT_PID, &fd) < 0) {
+	s32 r = USB_Initialize();
+	note("USB_Initialize: %d", (int)r);
+	if (r < 0) return -1;
+	r = USB_OpenDevice(USB_OH1_DEVICE_ID, BT_VID, BT_PID, &fd);
+	note("open Bluetooth module: %d, handle %d", (int)r, (int)fd);
+	if (r < 0) {
 		fd = -1;
 		return -1;
 	}
@@ -266,11 +337,13 @@ int btw_init(const char *name, const char *pin)
 
 	MQ_Init(&queue, 32);
 	running = 1;
-	LWP_CreateThread(&thread, bt_thread, NULL, NULL, 32 * 1024, 100);
+	r = LWP_CreateThread(&thread, bt_thread, NULL, NULL, 32 * 1024, 100);
+	if (r < 0) note("could not start the Bluetooth thread: %d", (int)r);
 
 	struct timespec period = { 0, 20 * 1000 * 1000 };
 	SYS_CreateAlarm(&alarm_id);
-	SYS_SetPeriodicAlarm(alarm_id, &period, &period, on_tick, NULL);
+	r = SYS_SetPeriodicAlarm(alarm_id, &period, &period, on_tick, NULL);
+	if (r < 0) note("could not start the timer: %d", (int)r);
 	return 0;
 }
 
@@ -312,6 +385,21 @@ void btw_save(void)
 {
 	static key_entry copy[MAX_KEYS];
 	int n;
+	if (log_r != log_w) {
+		FILE *log = fopen(LOG_PATH, "a");
+		if (log) {
+			/* a few lines per frame; closing after each batch keeps them if the app hangs */
+			for (int i = 0; i < 16 && log_r != log_w; i++, log_r++)
+				fprintf(log, "%s\n", log_ring[log_r % LOG_LINES]);
+			if (log_dropped) {
+				fprintf(log, "(%u lines dropped)\n", log_dropped);
+				log_dropped = 0;
+			}
+			fclose(log);
+		} else {
+			log_r = log_w;
+		}
+	}
 	if (!keys_dirty) return;
 	LWP_MutexLock(lock);
 	keys_dirty = 0;

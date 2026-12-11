@@ -49,7 +49,9 @@ them without a phone (silently).
 4. A, L and R control the phone.
 5. Each visualizer runs smoothly.
 
-Settings and pairings are saved in `sd:/apps/wiivisualizer/`.
+Settings and pairings are saved in `sd:/apps/wiivisualizer/`. If something goes
+wrong with Bluetooth, `log.txt` in the same folder shows what happened on the
+last run.
 
 ## Code
 
