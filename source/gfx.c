@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <ogc/conf.h>
 
+#include "camera.h"
 #include "dlcheck.h"
 
 #include "gfx.h"
@@ -191,15 +192,21 @@ void gfx_additive(int on)
 	if (on) GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
 }
 
+/* GX_LoadPosMtxImm copies with paired singles, so write the registers by hand */
+static void load_screen_matrix(void)
+{
+	static const float m[12] = { 1, 0, 0, 0,   0, 1, 0, 0,   0, 0, 1, -5 };
+	wgPipe->U8 = 0x10;                  /* load transform registers... */
+	wgPipe->U32 = (12 - 1) << 16;       /* ...twelve of them, from position matrix 0 */
+	for (int i = 0; i < 12; i++) wgPipe->F32 = m[i];
+}
+
 static void screen_matrices(void)
 {
 	Mtx44 proj;
-	Mtx identity;
 	guOrtho(proj, 0, gfx_h, 0, gfx_w, 0, 100);
 	GX_LoadProjectionMtx(proj, GX_ORTHOGRAPHIC);
-	guMtxIdentity(identity);
-	guMtxTransApply(identity, identity, 0, 0, -5);
-	GX_LoadPosMtxImm(identity, GX_PNMTX0);
+	load_screen_matrix();
 }
 
 void gfx_2d(void)
@@ -215,10 +222,10 @@ void gfx_2d(void)
 
 void gfx_3d(float eye_x, float eye_y, float eye_z, float target_y)
 {
-	guVector eye = { eye_x, eye_y, eye_z }, up = { 0, 1, 0 }, at = { 0, target_y, 0 };
+	float eye[3] = { eye_x, eye_y, eye_z }, at[3] = { 0, target_y, 0 };
 	screen_matrices();
-	guLookAt(view, &eye, &up, &at);
-	guMtxCopy(view, gfx_camera);
+	camera_look_at(view, eye, at);
+	memcpy(gfx_camera, view, sizeof(view));
 	/* 55 degrees from top to bottom */
 	gfx_focal = gfx_h * 0.5f / tanf(55.0f * 3.14159265f / 360.0f);
 	gfx_centre = gfx_w * 0.5f;
@@ -230,11 +237,7 @@ void gfx_3d(float eye_x, float eye_y, float eye_z, float target_y)
 
 void gfx_model(float yaw, float pitch)
 {
-	Mtx ry, rx, m;
-	guMtxRotRad(ry, 'y', yaw);
-	guMtxRotRad(rx, 'x', pitch);
-	guMtxConcat(rx, ry, m);
-	guMtxConcat(view, m, gfx_camera);
+	camera_rotate(gfx_camera, view, yaw, pitch);
 }
 
 void gfx_rect(float x, float y, float w, float h, rgba_t top, rgba_t bottom)

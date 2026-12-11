@@ -1,3 +1,4 @@
+#include "camera.h"
 #include "dlcheck.h"
 /* Host tests for the parts that do not touch Wii hardware: make -C tests */
 #include <assert.h>
@@ -84,8 +85,21 @@ static void test_dlcheck(void)
 	assert(dlcheck(l, end, 24, &wild) == end - 24);
 }
 
+static void test_camera(void)
+{
+	float view[3][4], turned[3][4];
+	float eye[3] = { 0, 0, 4 }, at[3] = { 0, 0, 0 };
+	camera_look_at(view, eye, at);
+	/* the camera looks down its own -z, so the target is 4 ahead */
+	assert(view[0][0] > 0.999f && view[1][1] > 0.999f && view[2][3] < -3.999f && view[2][3] > -4.001f);
+	/* a quarter turn of yaw brings +x round to the far side */
+	camera_rotate(turned, view, 1.5707963f, 0);
+	assert(turned[2][0] < -0.999f && turned[0][2] > 0.999f);
+}
+
 int main(void)
 {
+	test_camera();
 	test_dlcheck();
 	test_analysis();
 	test_config();
