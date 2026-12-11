@@ -8,6 +8,16 @@
 #define AN_BANDS   32
 #define AN_WAVE    256
 
+/* How strongly the visuals respond, in percent (50..200, 100 = as designed). */
+typedef struct {
+	int overall;     /* everything */
+	int bass, mid, treble;
+	int beat;        /* how easily a beat is detected */
+	int speed;       /* how fast the bars rise and fall */
+} tuning_t;
+
+void tuning_defaults(tuning_t *t);
+
 typedef struct {
 	float bands[AN_BANDS];   /* 0..1, log spaced low to high, smoothed */
 	float peaks[AN_BANDS];   /* slowly falling maxima */
@@ -26,6 +36,7 @@ typedef struct {
 
 void analysis_init(analysis_t *a);
 /* samples: AN_SAMPLES mono samples at 'rate' Hz. dt: seconds since the last call. */
-void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt);
+/* tune may be NULL for the defaults. */
+void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt, const tuning_t *tune);
 
 #endif

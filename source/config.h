@@ -7,6 +7,8 @@
 #define KEYS_PATH   APP_DIR "/pairings.bin"
 #define LOG_PATH    APP_DIR "/log.txt"
 
+#include "analysis.h"
+
 #define NAME_MAX_LEN 20
 #define PIN_MAX_LEN  8
 
@@ -32,10 +34,15 @@ typedef struct {
 	int art_backdrop; /* the cover, dimmed, behind any visualizer */
 	int art_shapes;   /* the cover wrapped on the orb, tunnel and terrain */
 	int art_center;   /* the cover inside the Radial Burst ring */
+	int card;         /* the track-change card */
+	int bass, treble; /* dB, -9..9 */
+	int loudness;     /* lift bass and treble at low volume */
+	tuning_t tune;    /* visualizer sensitivity */
 	custom_t custom;
 } config_t;
 
 void config_defaults(config_t *c);
+int  config_equal(const config_t *a, const config_t *b);
 /* Applies "key=value" lines. Unknown or invalid lines are ignored. */
 void config_parse(config_t *c, const char *text);
 /* Returns the length written. */

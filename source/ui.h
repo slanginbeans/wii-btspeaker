@@ -11,7 +11,8 @@ typedef struct {
 	int row;
 	int editing;        /* row being typed, or -1 */
 	int cursor;
-	int colours;        /* showing the custom palette page */
+	int page;           /* which page of the menu: main, custom palette, sound, sensitivity, album art */
+	int from;           /* the main row a page was opened from */
 	int part;           /* which colour of the palette is being edited */
 	char text[NAME_MAX_LEN + 1];
 } menu_t;
@@ -21,6 +22,9 @@ typedef enum { MENU_NONE, MENU_CLOSE, MENU_BT_CHANGED, MENU_PIN_CHANGED, MENU_EX
 #define PAD_REPEAT_BUTTONS (PAD_BUTTON_UP | PAD_BUTTON_DOWN | PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT)
 
 void ui_panel(const config_t *cfg, const btw_info_t *info, const analysis_t *a, float time, int demo);
+/* A card with the cover and song, sliding in at the left. age: seconds since it began.
+ * Returns 0 once it has finished. */
+int ui_card(const char *title, const char *artist, float age);
 /* A short message in the middle of the screen. */
 void ui_toast(const char *text, float alpha);
 void ui_menu_open(menu_t *m);

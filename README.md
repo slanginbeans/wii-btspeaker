@@ -48,7 +48,14 @@ chip is busy receiving audio.
 Visualizers: Oscilloscope, Spectrum Bars, Radial Burst, Liquid Orb, Terrain,
 Tunnel, Particle Storm, Ribbons, Starfield Warp, Tape Deck, Album Art, Album Spin.
 The cover can also go behind any visualizer, on the orb, tunnel and terrain, and
-inside the Radial Burst ring; each is a switch in the Start menu. **Demo signal** in the settings menu animates
+inside the Radial Burst ring; each is a switch in the Start menu.
+
+Also in the Start menu:
+- **Sound**: bass and treble (-9 to +9 dB) and a loudness option that lifts both when the volume is low.
+- **Sensitivity**: how strongly the visualizers react (overall, bass, mid, treble), how easily beats are
+  detected, and how fast the bars move. 100% is the default.
+- **Album Colors** palette: takes its colors from the current cover and fades to the next one.
+- **Track card**: a small card with the cover and song slides in when the song changes (Album art menu). **Demo signal** in the settings menu animates
 them without a phone (silently).
 
 ## Things to check on the first run

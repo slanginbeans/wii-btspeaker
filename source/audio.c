@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "audio.h"
+#include "eq.h"
 #include "bt/audio_buf.h"
 
 #define DMA_FRAMES   1024               /* ~21 ms per block */
@@ -83,7 +84,29 @@ void audio_stream_stop(void)
 
 void audio_push(const int16_t *l, const int16_t *r, int n, int rate)
 {
-	abuf_push(l, r, n, rate);
+	if (eq_flat()) {
+		abuf_push(l, r, n, rate);
+		return;
+	}
+	int16_t left[256], right[256];
+	while (n > 0) {
+		int c = n < 256 ? n : 256;
+		memcpy(left, l, c * sizeof(int16_t));
+		memcpy(right, r, c * sizeof(int16_t));
+		eq_process(left, right, c, rate);
+		abuf_push(left, right, c, rate);
+		l += c; r += c; n -= c;
+	}
+}
+
+void audio_set_eq(int bass_db, int treble_db, int loudness, int volume_percent)
+{
+	static int last[4] = { 0, 0, 0, -1 };
+	/* volume only matters while loudness is on */
+	int v = loudness ? volume_percent : 0;
+	if (last[0] == bass_db && last[1] == treble_db && last[2] == loudness && last[3] == v) return;
+	last[0] = bass_db; last[1] = treble_db; last[2] = loudness; last[3] = v;
+	eq_set(bass_db, treble_db, loudness, volume_percent);
 }
 
 void audio_set_volume(int percent)

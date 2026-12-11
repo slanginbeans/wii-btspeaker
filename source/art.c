@@ -11,6 +11,8 @@
 static u16 pixels[SIDE * SIDE] ATTRIBUTE_ALIGN(32);
 static GXTexObj texture;
 static int ready, width, height;
+static art_palette_t colours;
+static int have_colours;
 
 typedef struct {
 	struct jpeg_error_mgr base;
@@ -56,12 +58,15 @@ int art_set(const unsigned char *jpeg, int len)
 		jpeg_destroy_decompress(&j);
 		return 0;
 	}
+	artcolor_t sampler;
+	artcolor_begin(&sampler);
 	while (j.output_scanline < j.output_height) {
 		int y = j.output_scanline;
 		JSAMPROW rows[1] = { row };
 		jpeg_read_scanlines(&j, rows, 1);
 		for (int x = 0; x < width; x++) {
 			const u8 *p = row + x * 3;
+			if (!(x & 1) && !(y & 1)) artcolor_add(&sampler, p[0], p[1], p[2]);
 			/* RGB565 textures are stored in 4 x 4 tiles */
 			pixels[(y / 4) * (SIDE / 4) * 16 + (x / 4) * 16 + (y % 4) * 4 + (x % 4)] =
 				(u16)((p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3);
@@ -70,6 +75,7 @@ int art_set(const unsigned char *jpeg, int len)
 	jpeg_finish_decompress(&j);
 	jpeg_destroy_decompress(&j);
 
+	have_colours = artcolor_finish(&sampler, &colours);
 	DCFlushRange(pixels, sizeof(pixels));
 	GX_InitTexObj(&texture, pixels, SIDE, SIDE, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
 	GX_InitTexObjFilterMode(&texture, GX_LINEAR, GX_LINEAR);
@@ -79,6 +85,13 @@ int art_set(const unsigned char *jpeg, int len)
 }
 
 int art_ready(void) { return ready; }
+
+int art_palette(art_palette_t *out)
+{
+	if (!ready || !have_colours) return 0;
+	*out = colours;
+	return 1;
+}
 
 void art_extent(float *s, float *t)
 {

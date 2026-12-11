@@ -1,6 +1,8 @@
 /* Color palettes: fixed, cycling and custom. Plain C. */
 #include <math.h>
+#include <stddef.h>
 
+#include "artcolor.h"
 #include "visuals.h"
 
 static const theme_t fixed[] = {
@@ -31,7 +33,8 @@ static const cycle_t cycles[] = {
 #define CYCLES (int)(sizeof(cycles) / sizeof(cycles[0]))
 
 #define TOUR   (NFIXED + CYCLES)          /* fades through the fixed palettes */
-#define CUSTOM (TOUR + 1)
+#define ALBUM  (TOUR + 1)               /* colours taken from the cover */
+#define CUSTOM (ALBUM + 1)
 
 const int theme_count = CUSTOM + 1;
 
@@ -39,7 +42,7 @@ const char *theme_name(int i)
 {
 	if (i < NFIXED) return fixed[i].name;
 	if (i < TOUR) return cycles[i - NFIXED].name;
-	return i == TOUR ? "Palette Tour" : "Custom";
+	return i == TOUR ? "Palette Tour" : i == ALBUM ? "Album Colors" : "Custom";
 }
 
 static int clamp255(float v) { return v < 0 ? 0 : v > 255 ? 255 : (int)(v + 0.5f); }
@@ -86,6 +89,44 @@ static rgba_t adjust(const int *c, const custom_t *u)
 	return rgb(out[0], out[1], out[2]);
 }
 
+static art_palette_t album_target;
+static theme_t album_now;
+static int album_have, album_started;
+static float album_time;
+
+void theme_set_art(const art_palette_t *p)
+{
+	album_have = p != NULL;
+	if (p) album_target = *p;
+}
+
+static void album_theme(float time, theme_t *out)
+{
+	if (!album_have) {
+		*out = fixed[0];
+		album_started = 0;
+		return;
+	}
+	float dt = time - album_time;
+	album_time = time;
+	if (!album_started || dt < 0 || dt > 0.25f) {
+		album_started = 1;
+		album_now.bg_top = album_target.bg_top;
+		album_now.bg_bottom = album_target.bg_bottom;
+		album_now.low = album_target.low;
+		album_now.high = album_target.high;
+		album_now.accent = album_target.accent;
+	} else {
+		float k = 1 - expf(-dt * 2.5f);        /* a new cover fades in over about a second */
+		album_now.bg_top = blend(album_now.bg_top, album_target.bg_top, k);
+		album_now.bg_bottom = blend(album_now.bg_bottom, album_target.bg_bottom, k);
+		album_now.low = blend(album_now.low, album_target.low, k);
+		album_now.high = blend(album_now.high, album_target.high, k);
+		album_now.accent = blend(album_now.accent, album_target.accent, k);
+	}
+	*out = album_now;
+}
+
 void theme_get(int i, const custom_t *u, float time, theme_t *out)
 {
 	if (i < 0 || i >= theme_count) i = 0;
@@ -99,6 +140,8 @@ void theme_get(int i, const custom_t *u, float time, theme_t *out)
 		out->low = hsv(h, c->saturation, 0.8f);
 		out->high = hsv(h + c->spread, c->saturation, 1.0f);
 		out->accent = hsv(h + c->spread * 2, c->saturation * 0.6f, 1.0f);
+	} else if (i == ALBUM) {
+		album_theme(time, out);
 	} else if (i == TOUR) {
 		float at = fmodf(time / 12.0f, NFIXED);       /* twelve seconds each */
 		int from = (int)at, to = (from + 1) % NFIXED;

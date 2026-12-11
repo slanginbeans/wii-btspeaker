@@ -3,6 +3,7 @@
 #define VISUALS_H
 
 #include "analysis.h"
+#include "artcolor.h"
 #include "config.h"
 #include "gfx.h"
 
@@ -18,6 +19,8 @@ typedef struct {
 extern const int theme_count;
 const char *theme_name(int i);
 void theme_get(int i, const custom_t *custom, float time, theme_t *out);
+/* The colours of the current cover, for the Album Colors palette; NULL for none. */
+void theme_set_art(const art_palette_t *p);
 
 typedef struct {
 	const analysis_t *a;

@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "art.h"
+#include "eq.h"
 #include "ui.h"
 
 #define LCD_GREEN 0x40FF60FF
@@ -10,9 +11,25 @@
 #define STEEL     0x4A4E60FF
 #define DARK      0x14161EFF
 
-enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_CUSTOM, ROW_VISUAL, ROW_ART_BACK, ROW_ART_SHAPES, ROW_ART_CENTER, ROW_DEMO, ROW_FORGET, ROW_EXIT, ROW_BACK, ROWS };
+enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_CUSTOM, ROW_VISUAL, ROW_ART, ROW_SOUND, ROW_SENS, ROW_DEMO, ROW_FORGET, ROW_EXIT, ROW_BACK, ROWS };
+enum { PG_MAIN, PG_COLOURS, PG_SOUND, PG_SENS, PG_ART };
+enum { SROW_BASS, SROW_TREBLE, SROW_LOUD, SROW_SOUND_RESET, SROW_SOUND_BACK, SOUND_ROWS };
+enum { NROW_OVERALL, NROW_BASS, NROW_MID, NROW_TREBLE, NROW_BEAT, NROW_SPEED, NROW_RESET, NROW_BACK, SENS_ROWS };
+enum { AROW_CARD, AROW_BACKDROP, AROW_SHAPES, AROW_CENTER, AROW_BACK, ART_ROWS };
+
+static const char *const sound_labels[SOUND_ROWS] = { "Bass", "Treble", "Loudness", "Reset", "Back" };
+static const char *const sens_labels[SENS_ROWS] = { "Overall", "Bass", "Mid", "Treble", "Beat detection", "Response speed", "Reset", "Back" };
+static const char *const art_labels[ART_ROWS] = { "Track card", "Art backdrop", "Art on shapes", "Art in center", "Back" };
+static const char *const page_titles[] = { "", "CUSTOM PALETTE", "SOUND", "SENSITIVITY", "ALBUM ART" };
+
+
 enum { CROW_PART, CROW_RED, CROW_GREEN, CROW_BLUE, CROW_BRIGHT, CROW_CONTRAST, CROW_SATURATION,
        CROW_RESET, CROW_BACK, CROWS };
+
+static int page_rows(int page)
+{
+	return page == PG_SOUND ? SOUND_ROWS : page == PG_SENS ? SENS_ROWS : page == PG_ART ? ART_ROWS : CROWS;
+}
 
 /* raised (or sunken) 2000s-style bevel */
 static void bevel(float x, float y, float w, float h, int sunken)
@@ -110,12 +127,37 @@ void ui_toast(const char *text, float alpha)
 	gfx_text(x + 16, 46, 2, gfx_alpha(0xFFFFFFFF, alpha), text);
 }
 
+int ui_card(const char *title, const char *artist, float age)
+{
+	const float in = 0.45f, hold = 4.5f, out = 0.5f, w = 380, h = 84;
+	if (age >= in + hold + out) return 0;
+	float x;
+	if (age < in) { float t = age / in; x = -w + (w + 20) * (1 - (1 - t) * (1 - t)); }
+	else if (age < in + hold) x = 20;
+	else { float t = (age - in - hold) / out; x = 20 - (w + 20) * t * t; }
+	float y = 18, side = h - 16;
+
+	gfx_2d();
+	bevel(x, y, w, h, 0);
+	if (art_ready()) art_draw(x + 8, y + 8, side);
+	else gfx_rect(x + 8, y + 8, side, side, 0x000000FF, 0x101820FF);
+	float tx = x + side + 20;
+	char line[48];
+	gfx_clip(tx - 2, y, x + w - tx - 6, h);
+	snprintf(line, sizeof(line), "%.30s", title);
+	gfx_text(tx, y + 14, 1.5f, 0xFFFFFFFF, line);
+	snprintf(line, sizeof(line), "%.40s", artist);
+	gfx_text(tx, y + 44, 1, LCD_GREEN, line);
+	gfx_unclip();
+	return 1;
+}
+
 void ui_menu_open(menu_t *m)
 {
 	m->open = 1;
 	m->row = 0;
 	m->editing = -1;
-	m->colours = 0;
+	m->page = PG_MAIN;
 }
 
 /* characters offered when typing */
@@ -184,16 +226,58 @@ static void colours_input(menu_t *m, config_t *cfg, u32 down)
 	}
 	if (down & PAD_BUTTON_A && m->row == CROW_RESET) custom_defaults(u);
 	if (down & (PAD_BUTTON_B | PAD_BUTTON_START) || (down & PAD_BUTTON_A && m->row == CROW_BACK)) {
-		m->colours = 0;
+		m->page = PG_MAIN;
 		m->row = ROW_CUSTOM;
+	}
+}
+
+static int *sens_slot(tuning_t *t, int row)
+{
+	int *slot[6] = { &t->overall, &t->bass, &t->mid, &t->treble, &t->beat, &t->speed };
+	return slot[row];
+}
+
+static void sub_input(menu_t *m, config_t *cfg, u32 down)
+{
+	int rows = page_rows(m->page);
+	if (down & PAD_BUTTON_UP) m->row = (m->row + rows - 1) % rows;
+	if (down & PAD_BUTTON_DOWN) m->row = (m->row + 1) % rows;
+	int step = down & PAD_BUTTON_RIGHT ? 1 : down & PAD_BUTTON_LEFT ? -1 : 0;
+	int a = down & PAD_BUTTON_A;
+	int toggle = step || a;
+	if (m->page == PG_SOUND) {
+		if (m->row == SROW_BASS && step) cfg->bass = stepped(cfg->bass, step, -EQ_RANGE, EQ_RANGE);
+		if (m->row == SROW_TREBLE && step) cfg->treble = stepped(cfg->treble, step, -EQ_RANGE, EQ_RANGE);
+		if (m->row == SROW_LOUD && toggle) cfg->loudness = !cfg->loudness;
+		if (m->row == SROW_SOUND_RESET && a) cfg->bass = cfg->treble = cfg->loudness = 0;
+	} else if (m->page == PG_SENS) {
+		if (m->row < NROW_RESET && step) {
+			int *v = sens_slot(&cfg->tune, m->row);
+			*v = stepped(*v, step * 10, 50, 200);
+		}
+		if (m->row == NROW_RESET && a) tuning_defaults(&cfg->tune);
+	} else {
+		if (m->row == AROW_CARD && toggle) cfg->card = !cfg->card;
+		if (m->row == AROW_BACKDROP && toggle) cfg->art_backdrop = !cfg->art_backdrop;
+		if (m->row == AROW_SHAPES && toggle) cfg->art_shapes = !cfg->art_shapes;
+		if (m->row == AROW_CENTER && toggle) cfg->art_center = !cfg->art_center;
+	}
+	int back = m->page == PG_SOUND ? SROW_SOUND_BACK : m->page == PG_SENS ? NROW_BACK : AROW_BACK;
+	if (down & (PAD_BUTTON_B | PAD_BUTTON_START) || (a && m->row == back)) {
+		m->page = PG_MAIN;
+		m->row = m->from;
 	}
 }
 
 menu_result_t ui_menu_input(menu_t *m, config_t *cfg, int *demo, u32 down)
 {
 	if (m->editing >= 0) return edit_input(m, cfg, down);
-	if (m->colours) {
+	if (m->page == PG_COLOURS) {
 		colours_input(m, cfg, down);
+		return MENU_NONE;
+	}
+	if (m->page != PG_MAIN) {
+		sub_input(m, cfg, down);
 		return MENU_NONE;
 	}
 
@@ -206,9 +290,6 @@ menu_result_t ui_menu_input(menu_t *m, config_t *cfg, int *demo, u32 down)
 		if (m->row == ROW_THEME) cfg->theme = (cfg->theme + step + theme_count) % theme_count;
 		if (m->row == ROW_VISUAL) cfg->visual = (cfg->visual + step + visual_count) % visual_count;
 		if (m->row == ROW_DEMO) *demo = !*demo;
-		if (m->row == ROW_ART_BACK) cfg->art_backdrop = !cfg->art_backdrop;
-		if (m->row == ROW_ART_SHAPES) cfg->art_shapes = !cfg->art_shapes;
-		if (m->row == ROW_ART_CENTER) cfg->art_center = !cfg->art_center;
 	}
 	if (down & PAD_BUTTON_A) {
 		if (m->row == ROW_NAME || m->row == ROW_PIN) {
@@ -218,8 +299,14 @@ menu_result_t ui_menu_input(menu_t *m, config_t *cfg, int *demo, u32 down)
 		}
 		if (m->row == ROW_CUSTOM) {
 			cfg->theme = theme_count - 1;           /* so the changes can be seen */
-			m->colours = 1;
+			m->page = PG_COLOURS;
+			m->from = ROW_CUSTOM;
 			m->row = CROW_PART;
+		}
+		else if (m->row == ROW_ART || m->row == ROW_SOUND || m->row == ROW_SENS) {
+			m->page = m->row == ROW_ART ? PG_ART : m->row == ROW_SOUND ? PG_SOUND : PG_SENS;
+			m->from = m->row;
+			m->row = 0;
 		}
 		else if (m->row == ROW_FORGET) return MENU_PIN_CHANGED;
 		else if (m->row == ROW_EXIT) return MENU_EXIT;
@@ -260,14 +347,53 @@ static void colours_draw(const menu_t *m, const config_t *cfg)
 	gfx_rect(x + w - 56, y + 8, 40, 22, swatch, swatch);
 }
 
+static const char *onoff(int v) { return v ? "On" : "Off"; }
+
+/* narrow and to one side, like the palette page, so the effect can be watched */
+static void sub_draw(const menu_t *m, const config_t *cfg)
+{
+	int rows = page_rows(m->page);
+	const char *const *labels = m->page == PG_SOUND ? sound_labels : m->page == PG_SENS ? sens_labels : art_labels;
+	float x = 24, y = 40, w = 300;
+
+	gfx_2d();
+	bevel(x, y, w, 76 + rows * 26, 0);
+	gfx_text(x + 12, y + 8, 1.5f, 0xFFFFFFFF, page_titles[m->page]);
+	bevel(x + 8, y + 38, w - 16, rows * 26 + 12, 1);
+	for (int i = 0; i < rows; i++) {
+		float ry = y + 44 + i * 26;
+		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 25, 0x2848A0FF, 0x182868FF);
+		gfx_text(x + 20, ry, 1.5f, LCD_GREEN, labels[i]);
+		char value[16] = "";
+		if (m->page == PG_SOUND) {
+			if (i == SROW_BASS) snprintf(value, sizeof(value), "%+d dB", cfg->bass);
+			if (i == SROW_TREBLE) snprintf(value, sizeof(value), "%+d dB", cfg->treble);
+			if (i == SROW_LOUD) snprintf(value, sizeof(value), "%s", onoff(cfg->loudness));
+		} else if (m->page == PG_SENS) {
+			if (i < NROW_RESET) snprintf(value, sizeof(value), "%d%%", *sens_slot((tuning_t *)&cfg->tune, i));
+		} else {
+			int v = i == AROW_CARD ? cfg->card : i == AROW_BACKDROP ? cfg->art_backdrop
+			      : i == AROW_SHAPES ? cfg->art_shapes : cfg->art_center;
+			if (i != AROW_BACK) snprintf(value, sizeof(value), "%s", onoff(v));
+		}
+		gfx_text(x + w - 20 - gfx_text_width(1.5f, value), ry, 1.5f, 0xFFFFFFFF, value);
+	}
+	const char *help = m->page == PG_SENS ? "Left/Right change by 10%" : m->page == PG_SOUND ? "Left/Right change  B back" : "A or Left/Right toggle  B back";
+	gfx_text(x + 12, y + 50 + rows * 26 + 12, 1, SILVER, help);
+}
+
 void ui_menu_draw(const menu_t *m, const config_t *cfg, const btw_info_t *info, int demo)
 {
 	static const char *const labels[ROWS] = {
 		"Bluetooth name", "Bluetooth PIN", "Color palette", "Edit custom palette", "Visualizer",
-		"Art backdrop", "Art on shapes", "Art in center", "Demo signal", "Forget paired phones", "Exit to Homebrew Channel", "Back",
+		"Album art...", "Sound...", "Sensitivity...", "Demo signal", "Forget paired phones", "Exit to Homebrew Channel", "Back",
 	};
-	if (m->colours) {
+	if (m->page == PG_COLOURS) {
 		colours_draw(m, cfg);
+		return;
+	}
+	if (m->page != PG_MAIN) {
+		sub_draw(m, cfg);
 		return;
 	}
 	float w = 520, h = 450, x = (gfx_w - w) * 0.5f, y = 14;
@@ -285,9 +411,7 @@ void ui_menu_draw(const menu_t *m, const config_t *cfg, const btw_info_t *info, 
 		const char *value = i == ROW_NAME ? cfg->name : i == ROW_PIN ? cfg->pin
 		                  : i == ROW_THEME ? theme_name(cfg->theme) : i == ROW_VISUAL ? visuals[cfg->visual].name
 		                  : i == ROW_DEMO ? (demo ? "On" : "Off")
-		                  : i == ROW_ART_BACK ? (cfg->art_backdrop ? "On" : "Off")
-		                  : i == ROW_ART_SHAPES ? (cfg->art_shapes ? "On" : "Off")
-		                  : i == ROW_ART_CENTER ? (cfg->art_center ? "On" : "Off") : "";
+		                  : "";
 		if (m->editing == i) value = m->text;
 		float vx = x + w - 24 - 12 * NAME_MAX_LEN;
 		if (m->editing == i)

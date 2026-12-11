@@ -101,7 +101,9 @@ int main(void)
 	static btw_info_t info;
 	static int16_t samples[AN_SAMPLES];
 	menu_t menu = { 0 };
-	char toast[64] = "";
+	char toast[64] = "", card_title[64] = "", card_artist[64] = "";
+	float card_age = 99, card_wait = 0;
+	int card_waiting = 0;
 	float toast_time = 0, pulse = 0, pulse_to = 0, yaw = 0, pitch = 0, zoom = 1, time = 0;
 	int demo = 0, dirty = 0, locked = 0;
 	float save_in = 0;
@@ -208,12 +210,10 @@ int main(void)
 			}
 		}
 		audio_set_volume(cfg.volume);
+		audio_set_eq(cfg.bass, cfg.treble, cfg.loudness, cfg.volume);
 
 		/* save preferences a moment after the last change, not on every step */
-		if (before.volume != cfg.volume || before.visual != cfg.visual || before.theme != cfg.theme ||
-		    memcmp(&before.custom, &cfg.custom, sizeof(cfg.custom)) ||
-		    before.hud != cfg.hud || before.art_backdrop != cfg.art_backdrop || before.art_shapes != cfg.art_shapes ||
-		    before.art_center != cfg.art_center || strcmp(before.name, cfg.name) || strcmp(before.pin, cfg.pin)) {
+		if (!config_equal(&before, &cfg)) {
 			dirty = 1;
 			save_in = 2;
 		}
@@ -228,11 +228,17 @@ int main(void)
 			art_serial = info.art_serial;
 			int n = btw_get_art(jpeg, sizeof(jpeg));
 			if (!art_set(jpeg, n)) btw_note("album art: could not decode %d bytes", n);
+			art_palette_t colours;
+			theme_set_art(art_palette(&colours) ? &colours : NULL);
+			if (card_waiting) card_wait = 0;          /* the cover is here: show the card */
 		}
 
 		if (info.track_serial != track_serial) {
 			track_serial = info.track_serial;
-			if (info.title[0]) {
+			if (info.title[0] && cfg.card) {
+				card_waiting = 1;
+				card_wait = 1.5f;                       /* give the new cover a moment to arrive */
+			} else if (info.title[0]) {
 				snprintf(toast, sizeof(toast), "%.40s", info.title);
 				toast_time = 3;
 			}
@@ -240,7 +246,13 @@ int main(void)
 
 		if (demo) demo_signal(samples, AN_SAMPLES, time);
 		else audio_tap(samples, AN_SAMPLES);
-		analysis_update(&analysis, samples, AUDIO_RATE, dt);
+		analysis_update(&analysis, samples, AUDIO_RATE, dt, &cfg.tune);
+		if (card_waiting && (card_wait -= dt) <= 0) {
+			card_waiting = 0;
+			card_age = 0;
+			snprintf(card_title, sizeof(card_title), "%.60s", info.title);
+			snprintf(card_artist, sizeof(card_artist), "%.60s", info.artist);
+		}
 		/* ramp into the Y effect instead of snapping to it */
 		pulse_to *= expf(-dt * 3);
 		pulse += (pulse_to - pulse) * (1 - expf(-dt * 12));
@@ -268,6 +280,10 @@ int main(void)
 		}
 		visuals[cfg.visual].draw(&scene);
 		if (cfg.hud) ui_panel(&cfg, &info, &analysis, time, demo);
+		if (card_age < 99) {
+			if (!ui_card(card_title, card_artist, card_age)) card_age = 99;
+			else card_age += dt;
+		}
 		if (toast_time > 0) {
 			toast_time -= dt;
 			ui_toast(toast, toast_time * 3);

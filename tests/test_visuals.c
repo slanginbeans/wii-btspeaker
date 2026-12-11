@@ -90,7 +90,7 @@ int main(void)
 				        + (rand() % 2001 - 1000) / 1000.0f * 0.3f * expf(-fmodf(time, 0.25f) * 12);
 				s[i] = (int16_t)(fmaxf(-1, fminf(1, x)) * 32000);
 			}
-			analysis_update(&a, s, 48000, 1 / 60.0f);
+			analysis_update(&a, s, 48000, 1 / 60.0f, NULL);
 			if (f % 200 == 0) pulse_to = 1;          /* the Y button, ramped as in main.c */
 			pulse_to *= expf(-3 / 60.0f);
 			pulse += (pulse_to - pulse) * (1 - expf(-12 / 60.0f));

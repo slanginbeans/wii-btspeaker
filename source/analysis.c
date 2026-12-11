@@ -8,6 +8,11 @@
 static float window[AN_SAMPLES];
 static float tw_cos[AN_SAMPLES / 2], tw_sin[AN_SAMPLES / 2];
 
+void tuning_defaults(tuning_t *t)
+{
+	t->overall = t->bass = t->mid = t->treble = t->beat = t->speed = 100;
+}
+
 void analysis_init(analysis_t *a)
 {
 	memset(a, 0, sizeof(*a));
@@ -46,9 +51,9 @@ static void fft(float *re, float *im)
 
 static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
-static void ease(float *v, float target, float dt)
+static void ease(float *v, float target, float dt, float speed)
 {
-	*v += (target - *v) * (1 - expf(-dt * (target > *v ? 12.0f : 4.0f)));
+	*v += (target - *v) * (1 - expf(-dt * speed * (target > *v ? 12.0f : 4.0f)));
 }
 
 static float average(const float *v, int from, int to)
@@ -58,8 +63,26 @@ static float average(const float *v, int from, int to)
 	return s / (to - from);
 }
 
-void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt)
+/* percent to decibels */
+static float percent_db(int p)
 {
+	if (p < 50) p = 50;
+	if (p > 200) p = 200;
+	return 20 * log10f(p / 100.0f);
+}
+
+void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt, const tuning_t *tune)
+{
+	tuning_t plain;
+	if (!tune) {
+		tuning_defaults(&plain);
+		tune = &plain;
+	}
+	float speed = tune->speed < 50 ? 0.5f : tune->speed > 200 ? 2.0f : tune->speed / 100.0f;
+	float beat = tune->beat < 50 ? 0.5f : tune->beat > 200 ? 2.0f : tune->beat / 100.0f;
+	float overall_db = percent_db(tune->overall);
+	float group_db[3] = { percent_db(tune->bass), percent_db(tune->mid), percent_db(tune->treble) };
+
 	static float re[AN_SAMPLES], im[AN_SAMPLES];
 	float energy = 0;
 	for (int i = 0; i < AN_SAMPLES; i++) {
@@ -89,9 +112,10 @@ void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt)
 
 		/* dB relative to a full scale sine, with a lift for the quieter highs */
 		float db = 10 * log10f(m / (AN_SAMPLES * AN_SAMPLES / 16.0f) + 1e-12f) + b * 0.45f;
+		db += overall_db + group_db[b < 7 ? 0 : b < 21 ? 1 : 2];
 		float v = clamp01((db + 55) / 50);
 		/* fast attack, slower release, independent of frame rate */
-		float k = 1 - expf(-dt * (v > a->bands[b] ? 35.0f : 9.0f));
+		float k = 1 - expf(-dt * (v > a->bands[b] ? 35.0f : 9.0f) * speed);
 		a->bands[b] += (v - a->bands[b]) * k;
 		a->peaks[b] -= dt * 0.45f;
 		if (a->bands[b] > a->peaks[b]) a->peaks[b] = a->bands[b];
@@ -105,8 +129,8 @@ void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt)
 
 	/* beat: bass clearly above its own recent average */
 	a->since_beat += dt;
-	a->onset = a->bass > a->bass_avg * 1.18f + 0.03f && a->bass > a->bass_prev + 0.02f &&
-		a->bass > 0.25f && a->since_beat > 0.22f;
+	a->onset = a->bass > a->bass_avg * (1 + 0.18f / beat) + 0.03f / beat && a->bass > a->bass_prev + 0.02f / beat &&
+		a->bass > 0.25f / beat && a->since_beat > 0.22f;
 	a->bass_prev = a->bass;
 	a->bass_avg += (a->bass - a->bass_avg) * (1 - expf(-dt * 3));
 	a->beat *= expf(-dt * 6);
@@ -115,12 +139,12 @@ void analysis_update(analysis_t *a, const int16_t *samples, int rate, float dt)
 		a->since_beat = 0;
 	}
 
-	for (int b = 0; b < AN_BANDS; b++) ease(&a->soft_bands[b], a->bands[b], dt);
-	ease(&a->soft_bass, a->bass, dt);
-	ease(&a->soft_mid, a->mid, dt);
-	ease(&a->soft_treble, a->treble, dt);
-	ease(&a->soft_level, a->level, dt);
-	ease(&a->soft_beat, a->beat, dt);
+	for (int b = 0; b < AN_BANDS; b++) ease(&a->soft_bands[b], a->bands[b], dt, speed);
+	ease(&a->soft_bass, a->bass, dt, speed);
+	ease(&a->soft_mid, a->mid, dt, speed);
+	ease(&a->soft_treble, a->treble, dt, speed);
+	ease(&a->soft_level, a->level, dt, speed);
+	ease(&a->soft_beat, a->beat, dt, speed);
 
 	/* oscilloscope: start at a rising zero crossing so the wave holds still */
 	int start = 0;
