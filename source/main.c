@@ -181,7 +181,7 @@ int main(void)
 			}
 			if (d & PAD_BUTTON_X) {
 				cfg.theme = (cfg.theme + 1) % theme_count;
-				snprintf(toast, sizeof(toast), "Theme: %s", themes[cfg.theme].name);
+				snprintf(toast, sizeof(toast), "Theme: %s", theme_name(cfg.theme));
 				toast_time = 1.5f;
 			}
 			if (d & PAD_BUTTON_Y) { pulse_to = 1; burst = 1; }
@@ -199,6 +199,7 @@ int main(void)
 
 		/* save preferences a moment after the last change, not on every step */
 		if (before.volume != cfg.volume || before.visual != cfg.visual || before.theme != cfg.theme ||
+		    memcmp(&before.custom, &cfg.custom, sizeof(cfg.custom)) ||
 		    before.hud != cfg.hud || strcmp(before.name, cfg.name) || strcmp(before.pin, cfg.pin)) {
 			dirty = 1;
 			save_in = 2;
@@ -225,8 +226,10 @@ int main(void)
 		pulse_to *= expf(-dt * 3);
 		pulse += (pulse_to - pulse) * (1 - expf(-dt * 12));
 
+		theme_t theme;
+		theme_get(cfg.theme, &cfg.custom, time, &theme);
 		scene_t scene = {
-			.a = &analysis, .theme = &themes[cfg.theme], .time = time, .dt = dt,
+			.a = &analysis, .theme = &theme, .time = time, .dt = dt,
 			.yaw = yaw, .pitch = pitch, .zoom = zoom, .pulse = pulse, .burst = burst,
 			.title = info.title, .artist = info.artist,
 		};

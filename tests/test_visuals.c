@@ -41,8 +41,29 @@ rgba_t gfx_alpha(rgba_t c, float a) { return c; }
 
 static int cmp(const void *a, const void *b) { float d = *(const float *)a - *(const float *)b; return (d > 0) - (d < 0); }
 
+static void test_palettes(void)
+{
+	custom_t u = { { { 200, 100, 50 }, { 0, 0, 0 }, { 255, 255, 255 }, { 40, 40, 40 } }, 0, 100, 100 };
+	theme_t t, next;
+	for (int i = 0; i < theme_count; i++)
+		for (float time = 0; time < 200; time += 0.7f) {
+			theme_get(i, &u, time, &t);
+			theme_get(i, &u, time + 1.0f / 60, &next);
+			assert((t.low & 255) == 255 && t.name == theme_name(i));
+			/* cycling palettes move smoothly */
+			for (int shift = 8; shift < 32; shift += 8)
+				assert(abs((int)((t.low >> shift) & 255) - (int)((next.low >> shift) & 255)) < 24);
+		}
+	theme_get(theme_count - 1, &u, 0, &t);
+	assert(t.low == 0xC86432FF);
+	u.saturation = 0;
+	theme_get(theme_count - 1, &u, 0, &t);
+	assert((t.low >> 24) == ((t.low >> 16) & 255) && (t.low >> 24) == ((t.low >> 8) & 255));
+}
+
 int main(void)
 {
+	test_palettes();
 	static analysis_t a;
 	static int16_t s[AN_SAMPLES];
 	static float step[MAX_V];
@@ -67,7 +88,9 @@ int main(void)
 			if (f % 200 == 0) pulse_to = 1;          /* the Y button, ramped as in main.c */
 			pulse_to *= expf(-3 / 60.0f);
 			pulse += (pulse_to - pulse) * (1 - expf(-12 / 60.0f));
-			scene_t scene = { .a = &a, .theme = &themes[0], .time = time, .dt = 1 / 60.0f, .zoom = 1,
+			theme_t theme0;
+			theme_get(0, NULL, 0, &theme0);
+			scene_t scene = { .a = &a, .theme = &theme0, .time = time, .dt = 1 / 60.0f, .zoom = 1,
 			                  .pulse = pulse, .burst = f % 200 == 0 };
 			nv = 0;
 			visuals[v].draw(&scene);

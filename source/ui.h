@@ -11,6 +11,8 @@ typedef struct {
 	int row;
 	int editing;        /* row being typed, or -1 */
 	int cursor;
+	int colours;        /* showing the custom palette page */
+	int part;           /* which colour of the palette is being edited */
 	char text[NAME_MAX_LEN + 1];
 } menu_t;
 

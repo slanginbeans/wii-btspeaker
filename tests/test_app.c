@@ -97,8 +97,23 @@ static void test_camera(void)
 	assert(turned[2][0] < -0.999f && turned[0][2] > 0.999f);
 }
 
+static void test_custom_config(void)
+{
+	config_t c, d;
+	char text[512];
+	config_defaults(&c);
+	config_parse(&c, "color1=10A0FF\nbrightness=-20\ncontrast=130\nsaturation=0\ncolor9=FFFFFF\ncolor0=zz\n");
+	assert(c.custom.rgb[1][0] == 0x10 && c.custom.rgb[1][1] == 0xA0 && c.custom.rgb[1][2] == 0xFF);
+	assert(c.custom.brightness == -20 && c.custom.contrast == 130 && c.custom.saturation == 0);
+	assert(config_format(&c, text, sizeof(text)) < (int)sizeof(text));
+	config_defaults(&d);
+	config_parse(&d, text);
+	assert(!memcmp(&c.custom, &d.custom, sizeof(c.custom)));
+}
+
 int main(void)
 {
+	test_custom_config();
 	test_camera();
 	test_dlcheck();
 	test_analysis();

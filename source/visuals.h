@@ -3,6 +3,7 @@
 #define VISUALS_H
 
 #include "analysis.h"
+#include "config.h"
 #include "gfx.h"
 
 typedef struct {
@@ -12,8 +13,11 @@ typedef struct {
 	rgba_t accent;          /* peaks and flashes */
 } theme_t;
 
-extern const theme_t themes[];
+/* The palettes: fixed ones, ones that drift through colours, and last the
+ * user's own. */
 extern const int theme_count;
+const char *theme_name(int i);
+void theme_get(int i, const custom_t *custom, float time, theme_t *out);
 
 typedef struct {
 	const analysis_t *a;
@@ -43,9 +47,6 @@ void draw_tunnel(const scene_t *s);
 void draw_particles(const scene_t *s);
 void draw_ribbons(const scene_t *s);
 void draw_starfield(const scene_t *s);
-void draw_synthwave(const scene_t *s);
-void draw_kaleidoscope(const scene_t *s);
-void draw_dancer(const scene_t *s);
 void draw_tape_deck(const scene_t *s);
 
 #endif

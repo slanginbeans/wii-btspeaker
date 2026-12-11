@@ -10,6 +10,18 @@
 #define NAME_MAX_LEN 20
 #define PIN_MAX_LEN  8
 
+enum { CUSTOM_LOW, CUSTOM_HIGH, CUSTOM_ACCENT, CUSTOM_BACKGROUND, CUSTOM_PARTS };
+
+/* the user's own palette */
+typedef struct {
+	int rgb[CUSTOM_PARTS][3];   /* 0..255 */
+	int brightness;             /* -50..50 */
+	int contrast;               /* 50..150 percent */
+	int saturation;             /* 0..200 percent */
+} custom_t;
+
+void custom_defaults(custom_t *u);
+
 typedef struct {
 	char name[NAME_MAX_LEN + 1];
 	char pin[PIN_MAX_LEN + 1];
@@ -17,6 +29,7 @@ typedef struct {
 	int visual;
 	int theme;
 	int hud;          /* player panel shown */
+	custom_t custom;
 } config_t;
 
 void config_defaults(config_t *c);

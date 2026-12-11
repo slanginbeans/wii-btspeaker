@@ -9,7 +9,9 @@
 #define STEEL     0x4A4E60FF
 #define DARK      0x14161EFF
 
-enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_VISUAL, ROW_DEMO, ROW_EXIT, ROW_BACK, ROWS };
+enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_CUSTOM, ROW_VISUAL, ROW_DEMO, ROW_FORGET, ROW_EXIT, ROW_BACK, ROWS };
+enum { CROW_PART, CROW_RED, CROW_GREEN, CROW_BLUE, CROW_BRIGHT, CROW_CONTRAST, CROW_SATURATION,
+       CROW_RESET, CROW_BACK, CROWS };
 
 /* raised (or sunken) 2000s-style bevel */
 static void bevel(float x, float y, float w, float h, int sunken)
@@ -107,6 +109,7 @@ void ui_menu_open(menu_t *m)
 	m->open = 1;
 	m->row = 0;
 	m->editing = -1;
+	m->colours = 0;
 }
 
 /* characters offered when typing */
@@ -150,9 +153,43 @@ static menu_result_t edit_input(menu_t *m, config_t *cfg, u32 down)
 	return MENU_NONE;
 }
 
+static int stepped(int v, int step, int lo, int hi)
+{
+	v += step;
+	return v < lo ? lo : v > hi ? hi : v;
+}
+
+static void colours_input(menu_t *m, config_t *cfg, u32 down)
+{
+	custom_t *u = &cfg->custom;
+	if (down & PAD_BUTTON_UP) m->row = (m->row + CROWS - 1) % CROWS;
+	if (down & PAD_BUTTON_DOWN) m->row = (m->row + 1) % CROWS;
+	int step = down & PAD_BUTTON_RIGHT ? 1 : down & PAD_BUTTON_LEFT ? -1 : 0;
+	if (m->row == CROW_PART && down & PAD_BUTTON_A && !step) step = 1;
+	if (step) {
+		if (m->row == CROW_PART) m->part = (m->part + step + CUSTOM_PARTS) % CUSTOM_PARTS;
+		if (m->row >= CROW_RED && m->row <= CROW_BLUE) {
+			int *v = &u->rgb[m->part][m->row - CROW_RED];
+			*v = stepped(*v, step * 8, 0, 255);
+		}
+		if (m->row == CROW_BRIGHT) u->brightness = stepped(u->brightness, step * 5, -50, 50);
+		if (m->row == CROW_CONTRAST) u->contrast = stepped(u->contrast, step * 5, 50, 150);
+		if (m->row == CROW_SATURATION) u->saturation = stepped(u->saturation, step * 10, 0, 200);
+	}
+	if (down & PAD_BUTTON_A && m->row == CROW_RESET) custom_defaults(u);
+	if (down & (PAD_BUTTON_B | PAD_BUTTON_START) || (down & PAD_BUTTON_A && m->row == CROW_BACK)) {
+		m->colours = 0;
+		m->row = ROW_CUSTOM;
+	}
+}
+
 menu_result_t ui_menu_input(menu_t *m, config_t *cfg, int *demo, u32 down)
 {
 	if (m->editing >= 0) return edit_input(m, cfg, down);
+	if (m->colours) {
+		colours_input(m, cfg, down);
+		return MENU_NONE;
+	}
 
 	if (down & PAD_BUTTON_UP) m->row = (m->row + ROWS - 1) % ROWS;
 	if (down & PAD_BUTTON_DOWN) m->row = (m->row + 1) % ROWS;
@@ -170,33 +207,74 @@ menu_result_t ui_menu_input(menu_t *m, config_t *cfg, int *demo, u32 down)
 			m->cursor = 0;
 			strcpy(m->text, m->row == ROW_PIN ? cfg->pin : cfg->name);
 		}
-		if (m->row == ROW_EXIT) return MENU_EXIT;
-		if (m->row == ROW_BACK) return MENU_CLOSE;
+		if (m->row == ROW_CUSTOM) {
+			cfg->theme = theme_count - 1;           /* so the changes can be seen */
+			m->colours = 1;
+			m->row = CROW_PART;
+		}
+		else if (m->row == ROW_FORGET) return MENU_PIN_CHANGED;
+		else if (m->row == ROW_EXIT) return MENU_EXIT;
+		else if (m->row == ROW_BACK) return MENU_CLOSE;
 	}
 	if (down & (PAD_BUTTON_B | PAD_BUTTON_START)) return MENU_CLOSE;
 	return MENU_NONE;
 }
 
+/* narrow and to one side, so the colours can be watched while changing them */
+static void colours_draw(const menu_t *m, const config_t *cfg)
+{
+	static const char *const parts[CUSTOM_PARTS] = { "Low", "High", "Accent", "Background" };
+	static const char *const labels[CROWS] = {
+		"Color", "Red", "Green", "Blue", "Brightness", "Contrast", "Saturation", "Reset", "Back",
+	};
+	const custom_t *u = &cfg->custom;
+	float x = 24, y = 40, w = 300;
+
+	gfx_2d();
+	bevel(x, y, w, 330, 0);
+	gfx_text(x + 12, y + 8, 1.5f, 0xFFFFFFFF, "CUSTOM PALETTE");
+	bevel(x + 8, y + 38, w - 16, CROWS * 28 + 12, 1);
+	for (int i = 0; i < CROWS; i++) {
+		float ry = y + 46 + i * 28;
+		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 27, 0x2848A0FF, 0x182868FF);
+		gfx_text(x + 20, ry, 1.5f, LCD_GREEN, labels[i]);
+		char value[16] = "";
+		if (i == CROW_PART) snprintf(value, sizeof(value), "%s", parts[m->part]);
+		if (i >= CROW_RED && i <= CROW_BLUE) snprintf(value, sizeof(value), "%d", u->rgb[m->part][i - CROW_RED]);
+		if (i == CROW_BRIGHT) snprintf(value, sizeof(value), "%+d", u->brightness);
+		if (i == CROW_CONTRAST) snprintf(value, sizeof(value), "%d%%", u->contrast);
+		if (i == CROW_SATURATION) snprintf(value, sizeof(value), "%d%%", u->saturation);
+		gfx_text(x + w - 20 - gfx_text_width(1.5f, value), ry, 1.5f, 0xFFFFFFFF, value);
+	}
+	const int *c = u->rgb[m->part];
+	rgba_t swatch = RGBA(c[0], c[1], c[2], 255);
+	gfx_rect(x + w - 56, y + 8, 40, 22, swatch, swatch);
+}
+
 void ui_menu_draw(const menu_t *m, const config_t *cfg, const btw_info_t *info, int demo)
 {
 	static const char *const labels[ROWS] = {
-		"Bluetooth name", "Bluetooth PIN", "Color theme", "Visualizer", "Demo signal",
-		"Exit to Homebrew Channel", "Back",
+		"Bluetooth name", "Bluetooth PIN", "Color palette", "Edit custom palette", "Visualizer",
+		"Demo signal", "Forget paired phones", "Exit to Homebrew Channel", "Back",
 	};
-	float w = 520, h = 380, x = (gfx_w - w) * 0.5f, y = 44;
+	if (m->colours) {
+		colours_draw(m, cfg);
+		return;
+	}
+	float w = 520, h = 400, x = (gfx_w - w) * 0.5f, y = 32;
 
 	gfx_2d();
 	bevel(x, y, w, h, 0);
 	gfx_text(x + 12, y + 8, 1.5f, 0xFFFFFFFF, "SETTINGS");
-	bevel(x + 8, y + 38, w - 16, ROWS * 32 + 12, 1);
+	bevel(x + 8, y + 38, w - 16, ROWS * 28 + 12, 1);
 
 	for (int i = 0; i < ROWS; i++) {
-		float ry = y + 46 + i * 32;
-		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 30, 0x2848A0FF, 0x182868FF);
+		float ry = y + 46 + i * 28;
+		if (i == m->row) gfx_rect(x + 12, ry - 2, w - 24, 27, 0x2848A0FF, 0x182868FF);
 		gfx_text(x + 20, ry + 2, 1.5f, LCD_GREEN, labels[i]);
 
 		const char *value = i == ROW_NAME ? cfg->name : i == ROW_PIN ? cfg->pin
-		                  : i == ROW_THEME ? themes[cfg->theme].name : i == ROW_VISUAL ? visuals[cfg->visual].name
+		                  : i == ROW_THEME ? theme_name(cfg->theme) : i == ROW_VISUAL ? visuals[cfg->visual].name
 		                  : i == ROW_DEMO ? (demo ? "On" : "Off") : "";
 		if (m->editing == i) value = m->text;
 		float vx = x + w - 24 - 12 * NAME_MAX_LEN;

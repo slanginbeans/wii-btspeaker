@@ -4,6 +4,14 @@
 
 #include "config.h"
 
+void custom_defaults(custom_t *u)
+{
+	static const int start[CUSTOM_PARTS][3] = { { 32, 96, 255 }, { 255, 48, 192 }, { 64, 255, 240 }, { 26, 6, 48 } };
+	memcpy(u->rgb, start, sizeof(start));
+	u->brightness = 0;
+	u->contrast = u->saturation = 100;
+}
+
 void config_defaults(config_t *c)
 {
 	memset(c, 0, sizeof(*c));
@@ -11,6 +19,7 @@ void config_defaults(config_t *c)
 	strcpy(c->pin, "0000");
 	c->volume = 80;
 	c->hud = 1;
+	custom_defaults(&c->custom);
 }
 
 static int number(const char *v, int lo, int hi, int fallback)
@@ -36,6 +45,16 @@ static void apply(config_t *c, const char *key, const char *v)
 		c->theme = number(v, 0, 99, c->theme);
 	} else if (!strcmp(key, "hud")) {
 		c->hud = number(v, 0, 1, c->hud);
+	} else if (!strcmp(key, "brightness")) {
+		c->custom.brightness = number(v, -50, 50, c->custom.brightness);
+	} else if (!strcmp(key, "contrast")) {
+		c->custom.contrast = number(v, 50, 150, c->custom.contrast);
+	} else if (!strcmp(key, "saturation")) {
+		c->custom.saturation = number(v, 0, 200, c->custom.saturation);
+	} else if (len == 6 && strlen(key) == 6 && !strncmp(key, "color", 5) && key[5] >= '0' && key[5] < '0' + CUSTOM_PARTS
+	           && strspn(v, "0123456789ABCDEFabcdef") == 6) {
+		unsigned long rgb = strtoul(v, NULL, 16);
+		for (int i = 0; i < 3; i++) c->custom.rgb[key[5] - '0'][i] = (rgb >> (16 - 8 * i)) & 255;
 	}
 }
 
@@ -60,8 +79,15 @@ void config_parse(config_t *c, const char *text)
 
 int config_format(const config_t *c, char *out, int size)
 {
-	return snprintf(out, size, "name=%s\npin=%s\nvolume=%d\nvisual=%d\ntheme=%d\nhud=%d\n",
-		c->name, c->pin, c->volume, c->visual, c->theme, c->hud);
+	int n = snprintf(out, size, "name=%s\npin=%s\nvolume=%d\nvisual=%d\ntheme=%d\nhud=%d\n"
+		"brightness=%d\ncontrast=%d\nsaturation=%d\n",
+		c->name, c->pin, c->volume, c->visual, c->theme, c->hud,
+		c->custom.brightness, c->custom.contrast, c->custom.saturation);
+	for (int i = 0; i < CUSTOM_PARTS && n < size; i++) {
+		const int *v = c->custom.rgb[i];
+		n += snprintf(out + n, size - n, "color%d=%02X%02X%02X\n", i, v[0], v[1], v[2]);
+	}
+	return n;
 }
 
 void config_load(config_t *c)
