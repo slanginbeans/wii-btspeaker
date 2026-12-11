@@ -23,6 +23,7 @@ typedef struct {
 	float zoom;             /* C-stick: 1 = default, bigger = closer */
 	float pulse;            /* Y button effect: 1 when pressed, decays */
 	int burst;              /* 1 in the frame Y was pressed */
+	const char *title, *artist;  /* of the current song; may be empty or NULL */
 } scene_t;
 
 typedef struct {
@@ -41,5 +42,10 @@ void draw_terrain(const scene_t *s);
 void draw_tunnel(const scene_t *s);
 void draw_particles(const scene_t *s);
 void draw_ribbons(const scene_t *s);
+void draw_starfield(const scene_t *s);
+void draw_synthwave(const scene_t *s);
+void draw_kaleidoscope(const scene_t *s);
+void draw_dancer(const scene_t *s);
+void draw_tape_deck(const scene_t *s);
 
 #endif

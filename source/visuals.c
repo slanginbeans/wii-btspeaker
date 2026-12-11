@@ -17,5 +17,10 @@ const visual_t visuals[] = {
 	{ "Tunnel",        draw_tunnel },
 	{ "Particle Storm", draw_particles },
 	{ "Ribbons",       draw_ribbons },
+	{ "Starfield Warp", draw_starfield },
+	{ "Synthwave Drive", draw_synthwave },
+	{ "Kaleidoscope",  draw_kaleidoscope },
+	{ "Dancer",        draw_dancer },
+	{ "Tape Deck",     draw_tape_deck },
 };
 const int visual_count = sizeof(visuals) / sizeof(visuals[0]);

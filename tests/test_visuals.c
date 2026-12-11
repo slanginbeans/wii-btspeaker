@@ -12,7 +12,7 @@
 
 #define MAX_V 60000
 static guVector now_v[MAX_V], prev_v[MAX_V];
-static int nv, np, expected, got;
+static int nv, np, expected, got, in_3d;
 
 void GX_Begin(u8 type, u8 fmt, u16 count) { expected = count; got = 0; }
 void GX_End(void) { assert(got == expected); }
@@ -25,7 +25,9 @@ void GX_Position3f32(float x, float y, float z)
 
 int gfx_w = 640;
 void gfx_2d(void) {}
-void gfx_3d(float x, float y, float z, float t) {}
+void gfx_3d(float x, float y, float z, float t) { in_3d = 1; }
+float gfx_text(float x, float y, float s, rgba_t c, const char *str) { return 0; }
+float gfx_text_width(float s, const char *str) { return strlen(str) * 8 * s; }
 void gfx_model(float yaw, float pitch) {}
 void gfx_additive(int on) {}
 void gfx_rect(float x, float y, float w, float h, rgba_t a, rgba_t b) {}
@@ -44,9 +46,8 @@ int main(void)
 	float pulse = 0, pulse_to = 0;
 
 	for (int v = 0; v < visual_count; v++) {
-		if (!strcmp(visuals[v].name, "Oscilloscope") || !strcmp(visuals[v].name, "Spectrum Bars") ||
-		    !strcmp(visuals[v].name, "Radial Burst"))
-			continue;
+		in_3d = 0;
+		float flat_far = 0;
 		analysis_init(&a);
 		srand(1);
 		float reach = 0, worst = 0;
@@ -66,6 +67,14 @@ int main(void)
 			                  .pulse = pulse, .burst = f % 200 == 0 };
 			nv = 0;
 			visuals[v].draw(&scene);
+			/* flat styles draw in screen pixels; only check nothing runs off to infinity */
+			if (!in_3d) {
+				for (int i = 0; i < nv; i++) {
+					float far = fmaxf(fabsf(now_v[i].x), fabsf(now_v[i].y));
+					if (far > flat_far) flat_far = far;
+				}
+				continue;
+			}
 			if (f > 120) {
 				assert(nv == np);
 				for (int i = 0; i < nv; i++) {
@@ -81,13 +90,19 @@ int main(void)
 			memcpy(prev_v, now_v, nv * sizeof(guVector));
 			np = nv;
 		}
+		if (!in_3d) {
+			printf("%-15s drawn flat, furthest point %.0f px\n", visuals[v].name, flat_far);
+			if (flat_far > 2500) failed = 1;
+			continue;
+		}
 		printf("%-15s reach %5.2f  fastest movement per frame %5.3f\n", visuals[v].name, reach, worst);
 		/* the terrain and tunnel are long on purpose; round shapes must stay in front of the camera */
 		int round = !strcmp(visuals[v].name, "Liquid Orb") || !strcmp(visuals[v].name, "Particle Storm") ||
 		            !strcmp(visuals[v].name, "Ribbons");
 		if (round && (reach > 2.4f || worst > 0.1f)) failed = 1;
 		/* a vertex of these steps along by up to one row when history advances */
-		if (!round && worst > 0.7f) failed = 1;
+		/* stars jump back to the far end on purpose */
+		if (!round && strcmp(visuals[v].name, "Starfield Warp") && worst > 0.7f) failed = 1;
 	}
 	if (failed) { puts("visual motion test FAILED"); return 1; }
 	puts("visual motion tests passed");

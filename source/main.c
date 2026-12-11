@@ -227,6 +227,7 @@ int main(void)
 		scene_t scene = {
 			.a = &analysis, .theme = &themes[cfg.theme], .time = time, .dt = dt,
 			.yaw = yaw, .pitch = pitch, .zoom = zoom, .pulse = pulse, .burst = burst,
+			.title = info.title, .artist = info.artist,
 		};
 		/* Send the frame's drawing commands without interrupts, so no other
 		 * thread or handler can run in the middle of them. It lasts a few

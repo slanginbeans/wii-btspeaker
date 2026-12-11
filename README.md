@@ -38,7 +38,8 @@ Any of the four ports works. Wii Remotes can't be used, because the Bluetooth
 chip is busy receiving audio.
 
 Visualizers: Oscilloscope, Spectrum Bars, Radial Burst, Liquid Orb, Terrain,
-Tunnel, Particle Storm, Ribbons. **Demo signal** in the settings menu animates
+Tunnel, Particle Storm, Ribbons, Starfield Warp, Synthwave Drive, Kaleidoscope,
+Dancer, Tape Deck. **Demo signal** in the settings menu animates
 them without a phone (silently).
 
 ## Things to check on the first run

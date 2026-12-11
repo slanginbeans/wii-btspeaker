@@ -52,6 +52,76 @@ static int find_avrcp(int ctype, int op_or_pdu, int at)
 	return -1;
 }
 
+/* The phone's answer, in two pieces: AVRCP 1.6 target with an OBEX channel. */
+static const uint8_t answer[] = {
+	0x35, 0x3C, 0x35, 0x3A,
+	0x09, 0x00, 0x09, 0x35, 0x08, 0x35, 0x06, 0x19, 0x11, 0x0E, 0x09, 0x01, 0x06,
+	0x09, 0x00, 0x0D, 0x35, 0x22,
+	0x35, 0x10, 0x35, 0x06, 0x19, 0x01, 0x00, 0x09, 0x00, 0x1B, 0x35, 0x06, 0x19, 0x00, 0x17, 0x09, 0x01, 0x04,
+	0x35, 0x0E, 0x35, 0x06, 0x19, 0x01, 0x00, 0x09, 0x10, 0x03, 0x35, 0x04, 0x19, 0x00, 0x08, 0x00,
+	0x09, 0x03, 0x11, 0x09, 0x01, 0x41,
+};
+
+/* index of the last SDP request we sent, or -1 */
+static int sdp_request(int cid_wanted)
+{
+	int found = -1;
+	for (int i = 0; i < count; i++) {
+		int cid;
+		const uint8_t *p = payload(i, &cid);
+		if (cid == cid_wanted && p[0] == 0x06) found = i;
+	}
+	return found;
+}
+
+static void test_cover_art_question(int avctp)
+{
+	/* find our connection request to PSM 1 (it went out when AVRCP opened) */
+	int ours = 0;
+	for (int i = 0; i < count; i++) {
+		int cid;
+		const uint8_t *p = payload(i, &cid);
+		if (cid == 1 && p[0] == 0x02 && p[4] == 0x01) ours = p[6] | p[7] << 8;
+	}
+	assert(ours && ours != avctp);
+	count = 0;
+	uint8_t rsp[12] = { 0x03, 1, 8, 0, 0x60, 0, (uint8_t)ours, 0, 0, 0, 0, 0 };
+	from_phone(1, rsp, 12);
+	uint8_t conf_req[8] = { 0x04, 9, 4, 0, (uint8_t)ours, 0, 0, 0 };
+	from_phone(1, conf_req, 8);
+	uint8_t conf_rsp[10] = { 0x05, 10, 6, 0, (uint8_t)ours, 0, 0, 0, 0, 0 };
+	from_phone(1, conf_rsp, 10);
+	completed();
+
+	int split = 30, tid_at;
+	for (int part = 0; part < 2; part++) {
+		int i = sdp_request(0x60);
+		assert(i >= 0);
+		int cid;
+		const uint8_t *q = payload(i, &cid);
+		tid_at = q[2];
+		int n = part ? (int)sizeof(answer) - split : split;
+		uint8_t p[128] = { 0x07, 0, (uint8_t)tid_at, 0, 0, 0, (uint8_t)n };
+		memcpy(p + 7, answer + (part ? split : 0), n);
+		int len = 7 + n;
+		p[len++] = part ? 0 : 2;                         /* continuation state */
+		if (!part) { p[len++] = 0xAB; p[len++] = 0xCD; }
+		p[4] = (uint8_t)(len - 5);
+		count = 0;
+		from_phone(ours, p, len);
+		completed();
+	}
+
+	bt_status_t st;
+	bt_get_status(&st);
+	assert(st.art_checked && st.avrcp_version == 0x0106);
+	assert(st.cover_art_psm == 0x1003 && st.avrcp_features == 0x0141);
+
+	/* cut off and nonsense answers must be harmless */
+	for (int n = 1; n < 24; n++) from_phone(ours, answer, n);
+	completed();
+}
+
 int main(void)
 {
 	bt_status_t st;
@@ -88,6 +158,7 @@ int main(void)
 	/* registered for playback status (PDU 0x31, event 0x01) */
 	int reg = find_avrcp(0x03, 0x31, 9);
 	assert(reg >= 0);
+	test_cover_art_question(ours);
 
 	/* phone: interim "playing", then changed "paused" */
 	uint8_t playing[] = { 0x02, 0x11, 0x0E, 0x0F, 0x48, 0x00, 0x00, 0x19, 0x58, 0x31, 0x00, 0x00, 0x02, 0x01, 0x01 };
@@ -112,6 +183,10 @@ int main(void)
 		assert(find_avrcp(0x00, buttons[i].op, 6) >= 0);
 		assert(find_avrcp(0x00, buttons[i].op | 0x80, 6) >= 0);
 	}
+	/* we also open an SDP channel to ask about cover art */
+	count = 0;
+	uint8_t again[4] = { 0 };
+	(void)again;
 	puts("bluetooth control tests passed");
 	return 0;
 }

@@ -324,10 +324,20 @@ static void sep_reset(void)
 
 #define PSM_AVCTP 0x0017
 
-enum { ROLE_NONE, ROLE_SDP, ROLE_AVDTP_SIG, ROLE_AVDTP_MEDIA, ROLE_AVCTP };
+enum { ROLE_NONE, ROLE_SDP, ROLE_AVDTP_SIG, ROLE_AVDTP_MEDIA, ROLE_AVCTP, ROLE_SDP_CLIENT };
 
 static void avrcp_on_open(void);
 static void avrcp_reset(void);
+static void l2cap_connect(uint16_t psm, int role);
+static void sdp_query_send(const uint8_t *cont, int cont_len);
+
+/* answer to our question about the phone's remote control service */
+static struct {
+	bool asked;
+	uint16_t tid;
+	int len;
+	uint8_t data[1024];
+} query;
 
 static struct {
 	bool wanted;               /* platform asked for track info */
@@ -349,6 +359,7 @@ typedef struct {
 
 #define MAX_CHANNELS 6
 static l2ch_t chans[MAX_CHANNELS];
+static void sdp_query_response(l2ch_t *ch, const uint8_t *p, int len);
 static uint16_t next_lcid = 0x0040;
 static uint8_t sig_ident = 1;
 
@@ -373,6 +384,7 @@ static const char *role_name(int r)
 	case ROLE_AVDTP_SIG: return "AVDTP signalling";
 	case ROLE_AVDTP_MEDIA: return "AVDTP media";
 	case ROLE_AVCTP: return "AVRCP";
+	case ROLE_SDP_CLIENT: return "SDP query";
 	default: return "?";
 	}
 }
@@ -425,7 +437,16 @@ static void ch_check_open(l2ch_t *ch)
 {
 	if (ch->cfg != 3) return;
 	LOG("L2CAP %s channel open (remote MTU %u)", role_name(ch->role), ch->rmtu);
-	if (ch->role == ROLE_AVCTP) avrcp_on_open();
+	if (ch->role == ROLE_AVCTP) {
+		avrcp_on_open();
+		if (!query.asked && avrcp.wanted) {
+			query.asked = true;
+			l2cap_connect(PSM_SDP, ROLE_SDP_CLIENT);
+		}
+	} else if (ch->role == ROLE_SDP_CLIENT) {
+		query.len = 0;
+		sdp_query_send(NULL, 0);
+	}
 }
 
 static l2ch_t *ch_alloc(void)
@@ -1388,6 +1409,142 @@ static void avctp_handle(l2ch_t *ch, const uint8_t *p, int len)
 }
 
 /* ------------------------------------------------------------------------- */
+/* SDP query: does the phone offer cover art?                                */
+/* ------------------------------------------------------------------------- */
+
+typedef struct { uint8_t type; const uint8_t *body; int len, total; } element_t;
+
+static bool element(const uint8_t *p, int avail, element_t *e)
+{
+	uint32_t size;
+	int h = de_header(p, avail, &e->type, &size);
+	if (h < 0 || size > (uint32_t)(avail - h)) return false;
+	e->body = p + h;
+	e->len = (int)size;
+	e->total = h + (int)size;
+	return true;
+}
+
+/* 16-bit value of an unsigned integer or UUID element, or -1 */
+static long short_value(const element_t *e)
+{
+	if (e->type != 1 && e->type != 3) return -1;
+	if (e->len == 2) return be16(e->body);
+	if (e->len == 4 || (e->len == 16 && e->type == 3)) return (long)(be32(e->body) & 0xFFFF);
+	return -1;
+}
+
+/* ProfileDescriptorList: { { AVRCP uuid, version } } */
+static void read_profile(const element_t *list)
+{
+	element_t d, id, version;
+	for (int o = 0; o < list->len && element(list->body + o, list->len - o, &d); o += d.total) {
+		if (d.type != 6 || !element(d.body, d.len, &id) || short_value(&id) != 0x110E) continue;
+		if (element(d.body + id.total, d.len - id.total, &version) && short_value(&version) >= 0)
+			st.avrcp_version = (uint16_t)short_value(&version);
+	}
+}
+
+/* AdditionalProtocolDescriptorLists: one stack per extra channel. Cover art is
+ * the one that runs OBEX over L2CAP. */
+static void read_protocols(const element_t *list)
+{
+	element_t stack, proto, id, param;
+	for (int o = 0; o < list->len && element(list->body + o, list->len - o, &stack); o += stack.total) {
+		long psm = 0;
+		bool obex = false;
+		if (stack.type != 6) continue;
+		for (int k = 0; k < stack.len && element(stack.body + k, stack.len - k, &proto); k += proto.total) {
+			if (proto.type != 6 || !element(proto.body, proto.len, &id)) continue;
+			if (short_value(&id) == 0x0008) obex = true;
+			if (short_value(&id) == 0x0100 &&
+				element(proto.body + id.total, proto.len - id.total, &param) && short_value(&param) > 0)
+				psm = short_value(&param);
+		}
+		if (obex && psm) st.cover_art_psm = (uint16_t)psm;
+	}
+}
+
+static void read_records(const uint8_t *p, int len)
+{
+	element_t all, record, id, value;
+	if (!element(p, len, &all) || all.type != 6) return;
+	for (int o = 0; o < all.len && element(all.body + o, all.len - o, &record); o += record.total) {
+		if (record.type != 6) continue;
+		for (int k = 0; k < record.len; k += id.total + value.total) {
+			if (!element(record.body + k, record.len - k, &id) ||
+				!element(record.body + k + id.total, record.len - k - id.total, &value)) break;
+			long attr = short_value(&id);
+			if (attr == 0x0009 && value.type == 6) read_profile(&value);
+			if (attr == 0x000D && value.type == 6) read_protocols(&value);
+			if (attr == 0x0311 && short_value(&value) >= 0) st.avrcp_features = (uint16_t)short_value(&value);
+		}
+	}
+}
+
+/* ServiceSearchAttributeRequest for "AVRCP target", all attributes */
+static void sdp_query_send(const uint8_t *cont, int cont_len)
+{
+	l2ch_t *ch = ch_by_role(ROLE_SDP_CLIENT);
+	static const uint8_t body[] = {
+		0x35, 0x03, 0x19, 0x11, 0x0C,                    /* search for UUID 0x110C */
+		0x02, 0x00,                                      /* up to 512 bytes at a time */
+		0x35, 0x05, 0x0A, 0x00, 0x00, 0xFF, 0xFF,        /* attributes 0x0000-0xFFFF */
+	};
+	uint8_t pdu[5 + sizeof(body) + 17];
+	if (!ch || cont_len > 16) return;
+	int plen = (int)sizeof(body) + 1 + cont_len;
+	pdu[0] = 0x06;
+	put_be16(pdu + 1, ++query.tid);
+	put_be16(pdu + 3, (uint16_t)plen);
+	memcpy(pdu + 5, body, sizeof(body));
+	pdu[5 + sizeof(body)] = (uint8_t)cont_len;
+	if (cont_len) memcpy(pdu + 6 + sizeof(body), cont, (size_t)cont_len);
+	l2cap_send(ch->rcid, pdu, plen + 5);
+}
+
+static void sdp_query_done(l2ch_t *ch)
+{
+	uint8_t d[4];
+	put_le16(d, ch->rcid);
+	put_le16(d + 2, ch->lcid);
+	l2cap_sig_send(0x06, new_ident(), d, 4);
+}
+
+static void sdp_query_response(l2ch_t *ch, const uint8_t *p, int len)
+{
+	if (len < 7 || p[0] != 0x07 || be16(p + 1) != query.tid) {
+		LOG("Album art check: the phone did not answer the question");
+		sdp_query_done(ch);
+		return;
+	}
+	int bytes = be16(p + 5);
+	if (7 + bytes + 1 > len || query.len + bytes > (int)sizeof(query.data)) {
+		LOG("Album art check: answer too long or cut off");
+		sdp_query_done(ch);
+		return;
+	}
+	memcpy(query.data + query.len, p + 7, (size_t)bytes);
+	query.len += bytes;
+
+	int cont_len = p[7 + bytes];
+	if (cont_len) {
+		if (cont_len <= 16 && 8 + bytes + cont_len <= len && bytes > 0)
+			sdp_query_send(p + 8 + bytes, cont_len);
+		else
+			sdp_query_done(ch);
+		return;
+	}
+	read_records(query.data, query.len);
+	st.art_checked = 1;
+	LOG("Album art check: phone AVRCP version %u.%u, features %04X", st.avrcp_version >> 8,
+		st.avrcp_version & 0xFF, st.avrcp_features);
+	if (st.cover_art_psm) LOG("Album art check: phone OFFERS cover art on PSM 0x%04X", st.cover_art_psm);
+	else LOG("Album art check: phone does not list a cover art service");
+	sdp_query_done(ch);
+}
+
+/* ------------------------------------------------------------------------- */
 /* media (RTP + SBC)                                                         */
 /* ------------------------------------------------------------------------- */
 
@@ -1474,6 +1631,7 @@ static void l2cap_dispatch(uint16_t cid, const uint8_t *p, int len)
 	if (!ch) return;
 	switch (ch->role) {
 	case ROLE_SDP: sdp_handle(ch, p, len); break;
+	case ROLE_SDP_CLIENT: sdp_query_response(ch, p, len); break;
 	case ROLE_AVDTP_SIG: avdtp_handle(ch, p, len); break;
 	case ROLE_AVDTP_MEDIA: media_handle(p, len); break;
 	case ROLE_AVCTP: avctp_handle(ch, p, len); break;
@@ -1522,6 +1680,9 @@ static void connection_reset(void)
 	sep_reset();
 	avrcp_reset();
 	avrcp.attempted = false;
+	query.asked = false;
+	st.art_checked = 0;
+	st.avrcp_version = st.avrcp_features = st.cover_art_psm = 0;
 	for (int i = 0; i < MAX_CHANNELS; i++) memset(&chans[i], 0, sizeof(chans[i]));
 	rx_len = 0;
 	/* packets in flight for this handle are implicitly completed */
@@ -1846,6 +2007,7 @@ void bt_init(const bt_platform_t *platform, const char *device_name, const char 
 	memset(&conn, 0, sizeof(conn));
 	memset(&sep, 0, sizeof(sep));
 	memset(&avrcp, 0, sizeof(avrcp));
+	memset(&query, 0, sizeof(query));
 	memset(chans, 0, sizeof(chans));
 	memset(key_cache, 0, sizeof(key_cache));
 	key_cache_next = 0;

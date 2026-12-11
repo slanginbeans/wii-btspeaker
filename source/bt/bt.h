@@ -66,6 +66,12 @@ typedef struct {
 	uint32_t media_packets, sbc_frames, decode_errors, lost_packets, acl_errors;
 	uint32_t concealed_packets;  /* lost packets replaced by silence of the same length */
 
+	/* the phone's remote control service, asked once per connection */
+	int art_checked;            /* 1 once the phone has answered */
+	uint16_t avrcp_version;     /* e.g. 0x0106; 0 if it did not say */
+	uint16_t avrcp_features;
+	uint16_t cover_art_psm;     /* where cover art is served; 0 if not offered */
+
 	/* link diagnostics, refreshed by bt_request_link_info() */
 	int link_info_valid;
 	int rssi;                   /* dB relative to the controller's golden range, 0 = fine */
