@@ -190,6 +190,7 @@ void gfx_additive(int on)
 {
 	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, on ? GX_BL_ONE : GX_BL_INVSRCALPHA, GX_LO_CLEAR);
 	if (on) GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
+	else if (gfx_in_3d) GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);   /* glow is over: solid things write depth again */
 }
 
 /* GX_LoadPosMtxImm copies with paired singles, so write the registers by hand */

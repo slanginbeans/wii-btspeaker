@@ -52,16 +52,25 @@ void draw_album_spin(const scene_t *s)
 	gfx_additive(1);
 	float g = size * 1.12f;
 	rgba_t glow = gfx_alpha(t->accent, 0.18f + a->soft_beat * 0.3f);
-	GX_Begin(GX_QUADS, GX_VTXFMT0, 8);
-	for (int back = 0; back < 2; back++)
-		for (int k = 0; k < 4; k++) {
-			float x = (k == 0 || k == 3 ? -g : g) * (back ? -1 : 1), y = (k < 2 ? g : -g) + 0.3f;
-			gfx_vtx(x, y, back ? 0.02f : -0.02f, glow);
-		}
+	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+	for (int k = 0; k < 4; k++) {
+		float x = k == 0 || k == 3 ? -g : g, y = (k < 2 ? g : -g) + 0.3f;
+		gfx_vtx(x, y, -0.03f, glow);
+	}
 	GX_End();
 	gfx_additive(0);
 
 	const float floor_y = 0.3f - size;
+	/* back of the sleeve, drawn first so the front always lands on top of it */
+	gfx_texture_white();
+	rgba_t back = gfx_mix(t->bg_bottom, 0xFFFFFFFF, 0.25f);
+	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+	for (int k = 0; k < 4; k++) {
+		float x = (k == 0 || k == 3 ? size : -size), y = (k < 2 ? size : -size) + 0.3f;
+		gfx_vtx(x, y, -0.01f, back);
+	}
+	GX_End();
+
 	art_bind();
 	/* front, then its reflection fading into the floor */
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 8);
@@ -72,15 +81,6 @@ void draw_album_spin(const scene_t *s)
 	for (int k = 0; k < 4; k++) {
 		float x = (k == 0 || k == 3 ? -size : size), y = floor_y - (k < 2 ? 0 : size * 2 * 0.55f);
 		gfx_vtx_uv(x, y, 0, k < 2 ? 0x606060C0 : 0x00000000, k == 0 || k == 3 ? 0 : su, k < 2 ? tv : tv * 0.45f);
-	}
-	GX_End();
-	/* back of the sleeve */
-	gfx_texture_white();
-	rgba_t back = gfx_mix(t->bg_bottom, 0xFFFFFFFF, 0.25f);
-	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
-	for (int k = 0; k < 4; k++) {
-		float x = (k == 0 || k == 3 ? size : -size), y = (k < 2 ? size : -size) + 0.3f;
-		gfx_vtx(x, y, -0.01f, back);
 	}
 	GX_End();
 }
