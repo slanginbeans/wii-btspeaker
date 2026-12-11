@@ -96,7 +96,7 @@ int main(void)
 			pulse += (pulse_to - pulse) * (1 - expf(-12 / 60.0f));
 			theme_t theme0;
 			theme_get(0, NULL, 0, &theme0);
-			scene_t scene = { .art_shapes = 1, .art_center = 1, .a = &a, .theme = &theme0, .time = time, .dt = 1 / 60.0f, .zoom = 1,
+			scene_t scene = { .spin = 100, .art_shapes = 1, .art_center = 1, .a = &a, .theme = &theme0, .time = time, .dt = 1 / 60.0f, .zoom = 1,
 			                  .pulse = pulse, .burst = f % 200 == 0 };
 			nv = 0;
 			visuals[v].draw(&scene);

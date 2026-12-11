@@ -31,6 +31,7 @@ typedef struct {
 	float pulse;            /* Y button effect: 1 when pressed, decays */
 	int burst;              /* 1 in the frame Y was pressed */
 	const char *title, *artist;  /* of the current song; may be empty or NULL */
+	int spin;                    /* Album Spin speed, percent */
 	int art_shapes, art_center;  /* the user wants the cover on shapes / in the ring */
 } scene_t;
 

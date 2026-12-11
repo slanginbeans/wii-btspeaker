@@ -15,11 +15,11 @@ enum { ROW_NAME, ROW_PIN, ROW_THEME, ROW_CUSTOM, ROW_VISUAL, ROW_ART, ROW_SOUND,
 enum { PG_MAIN, PG_COLOURS, PG_SOUND, PG_SENS, PG_ART };
 enum { SROW_BASS, SROW_TREBLE, SROW_LOUD, SROW_SOUND_RESET, SROW_SOUND_BACK, SOUND_ROWS };
 enum { NROW_OVERALL, NROW_BASS, NROW_MID, NROW_TREBLE, NROW_BEAT, NROW_SPEED, NROW_RESET, NROW_BACK, SENS_ROWS };
-enum { AROW_CARD, AROW_BACKDROP, AROW_SHAPES, AROW_CENTER, AROW_BACK, ART_ROWS };
+enum { AROW_CARD, AROW_BACKDROP, AROW_SHAPES, AROW_CENTER, AROW_SPIN, AROW_BACK, ART_ROWS };
 
 static const char *const sound_labels[SOUND_ROWS] = { "Bass", "Treble", "Loudness", "Reset", "Back" };
 static const char *const sens_labels[SENS_ROWS] = { "Overall", "Bass", "Mid", "Treble", "Beat detection", "Response speed", "Reset", "Back" };
-static const char *const art_labels[ART_ROWS] = { "Track card", "Art backdrop", "Art on shapes", "Art in center", "Back" };
+static const char *const art_labels[ART_ROWS] = { "Track card", "Art backdrop", "Art on shapes", "Art in center", "Album Spin speed", "Back" };
 static const char *const page_titles[] = { "", "CUSTOM PALETTE", "SOUND", "SENSITIVITY", "ALBUM ART" };
 
 
@@ -257,6 +257,7 @@ static void sub_input(menu_t *m, config_t *cfg, u32 down)
 		}
 		if (m->row == NROW_RESET && a) tuning_defaults(&cfg->tune);
 	} else {
+		if (m->row == AROW_SPIN && step) cfg->spin = stepped(cfg->spin, step * 10, 0, 200);
 		if (m->row == AROW_CARD && toggle) cfg->card = !cfg->card;
 		if (m->row == AROW_BACKDROP && toggle) cfg->art_backdrop = !cfg->art_backdrop;
 		if (m->row == AROW_SHAPES && toggle) cfg->art_shapes = !cfg->art_shapes;
@@ -374,7 +375,8 @@ static void sub_draw(const menu_t *m, const config_t *cfg)
 		} else {
 			int v = i == AROW_CARD ? cfg->card : i == AROW_BACKDROP ? cfg->art_backdrop
 			      : i == AROW_SHAPES ? cfg->art_shapes : cfg->art_center;
-			if (i != AROW_BACK) snprintf(value, sizeof(value), "%s", onoff(v));
+			if (i == AROW_SPIN) snprintf(value, sizeof(value), "%d%%", cfg->spin);
+			else if (i != AROW_BACK) snprintf(value, sizeof(value), "%s", onoff(v));
 		}
 		gfx_text(x + w - 20 - gfx_text_width(1.5f, value), ry, 1.5f, 0xFFFFFFFF, value);
 	}

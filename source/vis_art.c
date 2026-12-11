@@ -26,7 +26,7 @@ void draw_album_art(const scene_t *s)
 	art_draw((gfx_w - size) * 0.5f + dx, (gfx_h - size) * 0.5f + dy, size);
 }
 
-/* The cover as a record sleeve turning on a glossy floor. */
+/* The cover turning on a glossy floor. It is a single sheet, so the far side shows it reversed. */
 void draw_album_spin(const scene_t *s)
 {
 	static float angle;
@@ -40,7 +40,7 @@ void draw_album_spin(const scene_t *s)
 		return;
 	}
 	/* turns steadily, with a kick on each beat */
-	angle += s->dt * (0.5f + a->soft_level * 1.2f + s->pulse * 5);
+	angle += s->dt * (0.5f + a->soft_level * 1.2f + s->pulse * 5) * s->spin / 100.0f;
 	float size = 0.85f + a->soft_bass * 0.12f + a->soft_beat * 0.06f;
 	float su, tv;
 	art_extent(&su, &tv);
@@ -61,16 +61,6 @@ void draw_album_spin(const scene_t *s)
 	gfx_additive(0);
 
 	const float floor_y = 0.3f - size;
-	/* back of the sleeve, drawn first so the front always lands on top of it */
-	gfx_texture_white();
-	rgba_t back = gfx_mix(t->bg_bottom, 0xFFFFFFFF, 0.25f);
-	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
-	for (int k = 0; k < 4; k++) {
-		float x = (k == 0 || k == 3 ? size : -size), y = (k < 2 ? size : -size) + 0.3f;
-		gfx_vtx(x, y, -0.01f, back);
-	}
-	GX_End();
-
 	art_bind();
 	/* front, then its reflection fading into the floor */
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 8);

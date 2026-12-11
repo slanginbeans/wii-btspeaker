@@ -35,6 +35,7 @@ typedef struct {
 	int art_shapes;   /* the cover wrapped on the orb, tunnel and terrain */
 	int art_center;   /* the cover inside the Radial Burst ring */
 	int card;         /* the track-change card */
+	int spin;         /* Album Spin speed, percent (0 stops it) */
 	int bass, treble; /* dB, -9..9 */
 	int loudness;     /* lift bass and treble at low volume */
 	tuning_t tune;    /* visualizer sensitivity */

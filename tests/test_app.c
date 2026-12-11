@@ -117,6 +117,10 @@ static void test_custom_config(void)
 	config_parse(&c, "art_backdrop=1\nart_shapes=0\nart_center=7\n");
 	assert(c.art_backdrop == 1 && c.art_shapes == 0 && c.art_center == 1);
 	config_parse(&c, "bass=-5\ntreble=12\nloudness=1\ncard=0\nsens_overall=150\nsens_beat=20\nsens_speed=75\n");
+	config_parse(&c, "spin=40\n");
+	assert(c.spin == 40);
+	config_parse(&c, "spin=900\n");
+	assert(c.spin == 40);
 	assert(c.bass == -5 && c.treble == 0 && c.loudness == 1 && c.card == 0);
 	assert(c.tune.overall == 150 && c.tune.beat == 100 && c.tune.speed == 75 && c.tune.bass == 100);
 	config_format(&c, text, sizeof(text));

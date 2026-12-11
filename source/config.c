@@ -20,6 +20,7 @@ void config_defaults(config_t *c)
 	c->volume = 80;
 	c->hud = 1;
 	c->art_shapes = c->art_center = c->card = 1;
+	c->spin = 100;
 	tuning_defaults(&c->tune);
 	custom_defaults(&c->custom);
 }
@@ -55,6 +56,8 @@ static void apply(config_t *c, const char *key, const char *v)
 		c->art_center = number(v, 0, 1, c->art_center);
 	} else if (!strcmp(key, "card")) {
 		c->card = number(v, 0, 1, c->card);
+	} else if (!strcmp(key, "spin")) {
+		c->spin = number(v, 0, 200, c->spin);
 	} else if (!strcmp(key, "bass")) {
 		c->bass = number(v, -9, 9, c->bass);
 	} else if (!strcmp(key, "treble")) {
@@ -102,11 +105,11 @@ int config_format(const config_t *c, char *out, int size)
 {
 	int n = snprintf(out, size, "name=%s\npin=%s\nvolume=%d\nvisual=%d\ntheme=%d\nhud=%d\n"
 		"brightness=%d\ncontrast=%d\nsaturation=%d\nart_backdrop=%d\nart_shapes=%d\nart_center=%d\n"
-		"card=%d\nbass=%d\ntreble=%d\nloudness=%d\n"
+		"card=%d\nspin=%d\nbass=%d\ntreble=%d\nloudness=%d\n"
 		"sens_overall=%d\nsens_bass=%d\nsens_mid=%d\nsens_treble=%d\nsens_beat=%d\nsens_speed=%d\n",
 		c->name, c->pin, c->volume, c->visual, c->theme, c->hud,
 		c->custom.brightness, c->custom.contrast, c->custom.saturation,
-		c->art_backdrop, c->art_shapes, c->art_center, c->card, c->bass, c->treble, c->loudness,
+		c->art_backdrop, c->art_shapes, c->art_center, c->card, c->spin, c->bass, c->treble, c->loudness,
 		c->tune.overall, c->tune.bass, c->tune.mid, c->tune.treble, c->tune.beat, c->tune.speed);
 	for (int i = 0; i < CUSTOM_PARTS && n < size; i++) {
 		const int *v = c->custom.rgb[i];
@@ -119,7 +122,7 @@ int config_equal(const config_t *a, const config_t *b)
 {
 	return !strcmp(a->name, b->name) && !strcmp(a->pin, b->pin) && a->volume == b->volume && a->visual == b->visual &&
 	       a->theme == b->theme && a->hud == b->hud && a->art_backdrop == b->art_backdrop &&
-	       a->art_shapes == b->art_shapes && a->art_center == b->art_center && a->card == b->card &&
+	       a->art_shapes == b->art_shapes && a->art_center == b->art_center && a->card == b->card && a->spin == b->spin &&
 	       a->bass == b->bass && a->treble == b->treble && a->loudness == b->loudness &&
 	       !memcmp(&a->tune, &b->tune, sizeof(a->tune)) && !memcmp(&a->custom, &b->custom, sizeof(a->custom));
 }

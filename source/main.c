@@ -263,7 +263,7 @@ int main(void)
 			.a = &analysis, .theme = &theme, .time = time, .dt = dt,
 			.yaw = yaw, .pitch = pitch, .zoom = zoom, .pulse = pulse, .burst = burst,
 			.title = info.title, .artist = info.artist,
-			.art_shapes = cfg.art_shapes, .art_center = cfg.art_center,
+			.spin = cfg.spin, .art_shapes = cfg.art_shapes, .art_center = cfg.art_center,
 		};
 		/* Send the frame's drawing commands without interrupts, so no other
 		 * thread or handler can run in the middle of them. It lasts a few
