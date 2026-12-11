@@ -26,6 +26,7 @@
 #define EVENT_LEN  288
 #define ACL_LEN    1792
 #define BULK_READS 4
+#define CMD_LEN    288
 
 #define TOKEN_TICK  1
 #define TOKEN_EVENT 2
@@ -38,10 +39,8 @@ static syswd_t alarm_id;
 static mutex_t lock;
 static volatile int running;
 
-static u8 event_buf[EVENT_LEN] ATTRIBUTE_ALIGN(32);
-static u8 acl_buf[BULK_READS][ACL_LEN] ATTRIBUTE_ALIGN(32);
-static u8 cmd_buf[288] ATTRIBUTE_ALIGN(32);
-static u8 acl_out[ACL_LEN] ATTRIBUTE_ALIGN(32);
+/* USB buffers live in MEM2: USB transfers into MEM1 can lose bytes. */
+static u8 *event_buf, *acl_buf[BULK_READS], *cmd_buf, *acl_out;
 static volatile s32 event_result, acl_result[BULK_READS];
 static volatile int event_pending, acl_pending[BULK_READS];
 
@@ -128,7 +127,7 @@ static void read_acl(int i)
 
 static void send_hci_cmd(void *ctx, const uint8_t *pkt, int len)
 {
-	if (fd < 0 || len > (int)sizeof(cmd_buf)) return;
+	if (fd < 0 || len > CMD_LEN) return;
 	memcpy(cmd_buf, pkt, len);
 	s32 r = USB_WriteCtrlMsg(fd, 0x20, 0, 0, 0, len, cmd_buf);
 	if (++cmds_out <= 24) note("command %02X%02X sent (%d)", pkt[1], pkt[0], (int)r);
@@ -137,7 +136,7 @@ static void send_hci_cmd(void *ctx, const uint8_t *pkt, int len)
 
 static void send_acl(void *ctx, const uint8_t *pkt, int len)
 {
-	if (fd < 0 || len > (int)sizeof(acl_out)) return;
+	if (fd < 0 || len > ACL_LEN) return;
 	memcpy(acl_out, pkt, len);
 	s32 r = USB_WriteBlkMsg(fd, EP_ACL_OUT, len, acl_out);
 	if (r < 0) usb_failed("data write", r);
@@ -235,8 +234,8 @@ static void *bt_thread(void *arg)
 			event_pending = 0;
 			if (event_result >= 2) {
 				if (++events_in <= 24)
-					note("event %02X, %d bytes: %02X %02X %02X %02X", event_buf[0], (int)event_result,
-					     event_buf[2], event_buf[3], event_buf[4], event_buf[5]);
+					note("event %02X, %d bytes: %02X %02X %02X %02X %02X %02X", event_buf[0], (int)event_result,
+					     event_buf[2], event_buf[3], event_buf[4], event_buf[5], event_buf[6], event_buf[7]);
 				bt_handle_event(event_buf, event_result);
 			} else if (event_result < 0) {
 				usb_failed("event read", event_result);
@@ -302,6 +301,24 @@ static void on_tick(syswd_t id, void *arg)
 
 /* ---- public ------------------------------------------------------------- */
 
+static u8 *mem2_alloc(u32 size)
+{
+	u8 *p = (u8 *)(((u32)SYS_GetArena2Lo() + 31) & ~31u);
+	size = (size + 31) & ~31u;
+	SYS_SetArena2Lo(p + size);
+	memset(p, 0, size);
+	DCFlushRange(p, size);
+	return p;
+}
+
+static void alloc_buffers(void)
+{
+	event_buf = mem2_alloc(EVENT_LEN);
+	cmd_buf = mem2_alloc(CMD_LEN);
+	acl_out = mem2_alloc(ACL_LEN);
+	for (int i = 0; i < BULK_READS; i++) acl_buf[i] = mem2_alloc(ACL_LEN);
+}
+
 static void load_keys(void)
 {
 	FILE *f = fopen(KEYS_PATH, "rb");
@@ -317,12 +334,14 @@ int btw_init(const char *name, const char *pin)
 	LWP_MutexInit(&lock, false);
 	info.bt.play_status = -1;
 	load_keys();
+	alloc_buffers();
 	started = gettime();
 	FILE *f = fopen(LOG_PATH, "w");         /* a fresh log each run */
 	if (f) fclose(f);
 	note("Wii Visualizer built " __DATE__ " " __TIME__ ", IOS%d, %d saved pairing(s)",
 	     (int)IOS_GetVersion(), keys_count);
 	note("name \"%s\"", req_name);
+	note("USB buffers at %p", event_buf);
 
 	s32 r = USB_Initialize();
 	note("USB_Initialize: %d", (int)r);
